@@ -1,0 +1,7 @@
+# Display app
+PySide6>=6.6
+spotipy>=2.23
+pyserial>=3.5
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.1
+tuya-connector-python>=0.1.2

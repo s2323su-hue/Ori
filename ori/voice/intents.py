@@ -1,0 +1,208 @@
+"""Fast, predictable voice commands. No AI involved; runs in microseconds.
+
+match(text) -> (command, args) or None. Anything that doesn't match goes to
+the AI fallback (if enabled) as a normal question.
+"""
+import re
+
+NUMBER_WORDS = {
+    "zero": 0, "one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15,
+    "twenty": 20, "thirty": 30, "forty": 40, "forty five": 45, "fifty": 50, "sixty": 60,
+    "ninety": 90, "half an": 0.5, "half a": 0.5,
+}
+DAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
+PAGES = {"clock": "clock", "time": "clock", "music": "music", "spotify": "music", "now playing": "music",
+         "lyrics": "lyrics", "rooms": "rooms", "lights": "rooms", "calendar": "calendar", "month": "calendar", "today": "today",
+         "alarms": "today", "agenda": "today"}
+
+
+def _num(word):
+    word = word.strip().lower()
+    if re.fullmatch(r"\d+(\.\d+)?", word):
+        return float(word)
+    return NUMBER_WORDS.get(word)
+
+
+def _clean(text):
+    text = text.lower().strip()
+    text = re.sub(r"^(hey |hi |ok |okay )?(ori|aury|ory|orie|oree)[,.!]?\s*", "", text)
+    text = re.sub(r"[^\w\s:'.%-]", " ", text)
+    text = re.sub(r"\b(please|can you|could you|would you|for me|now)\b", " ", text)
+    return re.sub(r"\s+", " ", text).strip(" .")
+
+
+def parse_time(text):
+    """'7', '7:30', '7 30', 'seven thirty', '6 am', '18:45', 'half past 7'."""
+    t = text.lower().replace(".", "").strip()
+    m = re.search(r"half past (\w+)", t)
+    if m and _num(m.group(1)) is not None:
+        hh, mm = int(_num(m.group(1))), 30
+    else:
+        m = re.search(r"(\d{1,2})(?:[: ](\d{2}))?\s*(am|pm|a m|p m)?", t)
+        if m:
+            hh, mm = int(m.group(1)), int(m.group(2) or 0)
+        else:
+            words = t.split()
+            nums = [_num(w) for w in words if _num(w) is not None]
+            if not nums:
+                return None
+            hh = int(nums[0])
+            mm = int(nums[1]) if len(nums) > 1 and nums[1] < 60 else 0
+        ampm = re.search(r"\b(am|pm|a m|p m|morning|evening|tonight|night)\b", t)
+        if ampm:
+            tag = ampm.group(1).replace(" ", "")
+            if tag in ("pm", "evening", "tonight", "night") and hh < 12:
+                hh += 12
+            if tag in ("am", "morning") and hh == 12:
+                hh = 0
+    if not (0 <= hh < 24 and 0 <= mm < 60):
+        return None
+    return f"{hh:02d}:{mm:02d}"
+
+
+def parse_duration(text):
+    total = 0.0
+    for amount, unit in re.findall(r"(\d+(?:\.\d+)?|half an|half a|an|a|one|two|three|four|five|six|seven|eight|nine|ten|"
+                                   r"eleven|twelve|fifteen|twenty|thirty|forty five|forty|fifty|sixty|ninety)\s*"
+                                   r"(hours?|hrs?|minutes?|mins?|seconds?|secs?)", text):
+        n = _num(amount) or 0
+        total += n * (3600 if unit.startswith("h") else 60 if unit.startswith("m") else 1)
+    return int(total) or None
+
+
+def parse_days(text):
+    if "weekday" in text:
+        return [0, 1, 2, 3, 4]
+    if "weekend" in text:
+        return [5, 6]
+    if "every day" in text or "daily" in text:
+        return list(range(7))
+    return [d for name, d in DAYS.items() if name in text and ("every" in text or "on " + name in text)]
+
+
+RULES = []
+
+
+def rule(pattern):
+    def wrap(fn):
+        RULES.append((re.compile(pattern), fn))
+        return fn
+    return wrap
+
+
+# ---------- music ----------
+@rule(r"^(pause|stop)( the)?( music| song| spotify)?$")
+def _(m, t): return "music.pause", {}
+
+@rule(r"^(resume|play|continue|unpause)( the)?( music| song| spotify)?$")
+def _(m, t): return "music.play", {}
+
+@rule(r"^(next|skip)( song| track| this| it)?$|^skip (this|it)( song)?$")
+def _(m, t): return "music.next", {}
+
+@rule(r"^(previous|last|go back|back)( song| track)?$")
+def _(m, t): return "music.previous", {}
+
+@rule(r"what('s| is) (this|playing|this song)|what song is (this|playing)|who sings this")
+def _(m, t): return "music.what", {}
+
+@rule(r"^play (?!music$|the music$|spotify$)(.+?)( on spotify)?$")
+def _(m, t):
+    query = re.sub(r"^(me )?(some|a little|my|the|a)\s+", "", m.group(1))
+    return "music.search", {"query": query}
+
+# ---------- volume ----------
+@rule(r"(turn|volume) (it )?(up|louder)|^louder$|volume up")
+def _(m, t): return "volume.up", {}
+
+@rule(r"(turn|volume) (it )?(down|quieter)|^quieter$|^softer$|volume down")
+def _(m, t): return "volume.down", {}
+
+@rule(r"(set )?volume (to )?(\d+)")
+def _(m, t): return "volume.set", {"level": int(m.group(3))}
+
+@rule(r"^(mute|unmute)$")
+def _(m, t): return "volume.mute", {}
+
+# ---------- lights ----------
+# ---------- screen theme (before scenes, so "dark mode" isn't a scene) ----------
+@rule(r"^(switch to |turn on |go |use |enable )?(dark|night|light|day) mode$")
+def _(m, t): return "ui.theme", {"mode": "dark" if m.group(2) in ("dark", "night") else "light"}
+
+@rule(r"^(turn |switch )?(on |off )?(the |all )?(the )?(lights?|everything)( on| off)?$")
+def _(m, t):
+    if not re.search(r"\b(on|off)\b", t):
+        return None
+    return ("lights.off" if re.search(r"\boff\b", t) else "lights.on"), {}
+
+@rule(r"(\w+) (mode|scene)$|^(activate|start|set) (the )?(.+?) (scene|mode)$")
+def _(m, t):
+    name = m.group(5) if m.group(5) else m.group(1)
+    return "scene.named", {"name": name}
+
+@rule(r"^(turn|switch) (on|off) (the )?(.+)$|^(turn|switch) (the )?(.+) (on|off)$")
+def _(m, t):
+    if m.group(2):
+        return "device.named", {"name": m.group(4), "on": m.group(2) == "on"}
+    return "device.named", {"name": m.group(7), "on": m.group(8) == "on"}
+
+# ---------- alarms & timers ----------
+@rule(r"(stop|dismiss|turn off)( the)? (alarm|timer)|^(i'm up|im up)$")
+def _(m, t): return "alarm.dismiss", {}
+
+@rule(r"^snooze")
+def _(m, t): return "alarm.snooze", {}
+
+@rule(r"(set|create|make|wake me)( an| a)?( alarm)?( up)? (for|at) (.+)")
+def _(m, t):
+    when = parse_time(m.group(6))
+    if not when:
+        return None
+    return "alarm.add", {"time": when, "days": parse_days(t)}
+
+@rule(r"(next alarm|when is my alarm|what time is my alarm|alarms? (are|is) set)")
+def _(m, t): return "alarm.next", {}
+
+@rule(r"(cancel|stop|delete) (the |my )?timer")
+def _(m, t): return "timer.cancel", {}
+
+@rule(r"(set |start )?(a |an )?timer (for )?(.+)|(.+) timer$")
+def _(m, t):
+    secs = parse_duration(t)
+    return ("timer.start", {"seconds": secs}) if secs else None
+
+# ---------- info ----------
+@rule(r"what('s| is) the time|what time is it|^time$")
+def _(m, t): return "time.now", {}
+
+@rule(r"what('s| is) (the )?(date|day)|what day is it")
+def _(m, t): return "date.today", {}
+
+@rule(r"weather|temperature|is it (going to )?rain|how hot")
+def _(m, t): return "weather.now", {}
+
+@rule(r"(what('s| is)|anything) (on )?(my )?(calendar|schedule|agenda)|what do i have today|my day look")
+def _(m, t): return "calendar.today", {}
+
+# ---------- screen ----------
+@rule(r"^(show|open|go to)( the| my)? (.+?)( page| screen)?$")
+def _(m, t):
+    page = PAGES.get(m.group(3))
+    return ("ui.page", {"page": page}) if page else None
+
+@rule(r"^(never ?mind|cancel|stop listening|forget it)$")
+def _(m, t): return "noop", {}
+
+
+def match(text):
+    t = _clean(text)
+    if not t:
+        return None
+    for pattern, fn in RULES:
+        m = pattern.search(t)
+        if m:
+            out = fn(m, t)
+            if out:
+                return out
+    return None

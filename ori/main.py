@@ -1,0 +1,234 @@
+"""Ori display app. Run:  python3 -m ori.main"""
+import datetime as dt
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+
+from .bridge import Bridge
+from .core import config, log as logsetup
+from .core.commands import Dispatcher
+from .core.ipc import IPCClient, IPCServer
+from .core.net import NetworkMonitor
+from .services.alarms import AlarmService
+from .services.calendar import CalendarService
+from .services.encoders import EncoderService
+from .services.lyrics import LyricsService
+from .services.spotify import SpotifyService
+from .services.tuya import TuyaService
+from .services.volume import VolumeService
+from .services.weather import WeatherService
+
+HERE = Path(__file__).resolve().parent
+PAGES = ["clock", "music", "lyrics", "rooms", "calendar", "today"]
+
+
+def main():
+    cfg = config.load()
+    log = logsetup.setup("ori", cfg["logging"]["debug"])
+    log.info("Ori starting")
+
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+    app = QGuiApplication(sys.argv)
+    app.setApplicationName("Ori")
+    app.setOrganizationName("Softline Studios")
+    for font in (HERE / "qml" / "fonts").glob("*.ttf"):
+        QFontDatabase.addApplicationFont(str(font))
+
+    net = NetworkMonitor()
+    net.start()
+    commands = Dispatcher()
+    bridge = Bridge(cfg, commands)
+
+    spotify = SpotifyService(cfg["spotify"], net)
+    lyrics = LyricsService(net)
+    weather = WeatherService(cfg["location"], net)
+    calendar = CalendarService(cfg["calendar"], net)
+    rooms = TuyaService(cfg["tuya"], net)
+    alarms = AlarmService(cfg["audio"])
+    volume = VolumeService(cfg["audio"].get("volume_max", 100))
+    knobs = EncoderService(cfg["encoders"]["port"], cfg["encoders"]["baud"])
+    voice = IPCClient(config.RUNTIME_DIR / "ori-voice.sock", timeout=2)
+
+    # ---------- services -> bridge ----------
+    def on_track(state):
+        bridge.set("nowPlaying", state)
+        if state.get("title"):
+            lyrics.request(state)
+    spotify.changed.connect(on_track)
+    spotify.status.connect(lambda s: bridge.set("spotifyStatus", s))
+
+    def on_lyrics(key, lines, status):
+        bridge.set("lyrics", lines)
+        bridge.set("lyricsStatus", status)
+    lyrics.ready.connect(on_lyrics)
+
+    weather.changed.connect(lambda w: bridge.set("weather", w))
+
+    def on_calendar(events, status):
+        bridge.set("events", events)
+        bridge.set("calendarStatus", status)
+    calendar.changed.connect(on_calendar)
+
+    def on_rooms(devices, scenes, status):
+        bridge.set("devices", devices)
+        bridge.set("scenes", scenes)
+        bridge.set("roomsStatus", status)
+    rooms.changed.connect(on_rooms)
+
+    def on_alarms(a, t):
+        bridge.set("alarms", a)
+        bridge.set("timers", t)
+    alarms.changed.connect(on_alarms)
+    alarms._emit()
+
+    def on_ring(info):
+        bridge.set("ringing", info)
+        if info:
+            spotify.duck_for_voice()
+    alarms.ringing.connect(on_ring)
+
+    def on_volume(level, muted):
+        bridge.set("volume", level)
+        bridge.set("muted", muted)
+        bridge.volumeTouched.emit()
+    volume.changed.connect(on_volume)
+    bridge.set("volume", volume.level)
+
+    # ---------- knobs ----------
+    step = int(cfg["encoders"].get("volume_step", 3))
+
+    def on_turn(k, direction):
+        if k == 3:
+            volume.step(direction * step)
+        else:
+            bridge.knob.emit(k, "turn", direction)
+
+    def on_press(k):
+        if bridge._ringing:
+            alarms.snooze() if k in (1, 2) else alarms.dismiss()
+            return
+        if k == 3:
+            spotify.play_pause()
+        else:
+            bridge.knob.emit(k, "press", 0)
+
+    def on_hold(k):
+        if k == 3:
+            if bridge._ringing:
+                alarms.dismiss()
+            else:
+                commands.dispatch("voice.talk")
+
+    knobs.turn.connect(on_turn)
+    knobs.press.connect(on_press)
+    knobs.hold.connect(on_hold)
+    knobs.combo.connect(bridge.powerMenu)
+    knobs.connected.connect(lambda ok: bridge.set("knobs", ok))
+
+    # ---------- commands (touch, knobs, voice all use these) ----------
+    r = commands.register
+    r("music.play_pause", spotify.play_pause)
+    r("music.play", spotify.play)
+    r("music.pause", spotify.pause)
+    r("music.next", spotify.next)
+    r("music.previous", spotify.previous)
+    r("music.seek", lambda ms: spotify.seek(ms))
+    r("music.search", lambda query: spotify.search_and_play(query))
+    r("music.what", spotify.describe)
+    r("music.duck", spotify.duck_for_voice)
+    r("music.resume", spotify.resume_after_voice)
+
+    r("volume.up", lambda: volume.step(10))
+    r("volume.down", lambda: volume.step(-10))
+    r("volume.set", lambda level: volume.set(level))
+    r("volume.mute", volume.toggle_mute)
+
+    r("lights.on", lambda: rooms.all_lights(True))
+    r("lights.off", lambda: rooms.all_lights(False))
+    r("scene.named", lambda name: rooms.scene_by_name(name))
+    r("scene.run", lambda id: rooms.run_scene(id))
+    r("device.toggle", lambda id: rooms.toggle(id))
+    r("device.brightness", lambda id, percent: rooms.set_brightness(id, percent))
+    r("device.named", lambda name, on: rooms.device_by_name(name, on) or f"I couldn't find {name}.")
+    r("rooms.refresh", rooms.refresh)
+
+    r("alarm.add", lambda time, days=None, label="", date="": alarms.add(time, days, label, date))
+    r("alarm.update", lambda id, **f: alarms.update(id, **f))
+    r("alarm.remove", lambda id: alarms.remove(id))
+    r("alarm.toggle", lambda id: alarms.toggle(id))
+    r("alarm.next", alarms.next_alarm_text)
+    r("alarm.dismiss", lambda: "Okay." if alarms.dismiss() else "Nothing is ringing.")
+    r("alarm.snooze", lambda: "Snoozing." if alarms.snooze() else "Nothing is ringing.")
+    r("timer.start", lambda seconds, label="": alarms.start_timer(seconds, label))
+    r("timer.cancel", lambda id="": alarms.cancel_timer(id))
+
+    r("weather.now", weather.describe)
+    r("calendar.today", calendar.today_summary)
+    r("calendar.refresh", calendar.refresh)
+    r("calendar.month", lambda year, month: calendar.show_month(year, month))
+    r("time.now", lambda: "It's " + dt.datetime.now().strftime("%-I:%M %p") + ".")
+    r("date.today", lambda: "Today is " + dt.datetime.now().strftime("%A, %-d %B") + ".")
+
+    def go(page):
+        page = page if page in PAGES else "clock"
+        bridge.go(page)
+        return ""
+    r("ui.page", go)
+    r("ui.theme", lambda mode="toggle": bridge.set_theme(mode))
+    r("ui.palette", lambda name: bridge.set("palette", name))
+    r("ui.toast", lambda text: bridge.toast.emit(text))
+    def system(action):
+        cmdline = {"restart": ["systemctl", "--user", "restart", "ori-ui.service"],
+                   "reboot": ["systemctl", "reboot"],
+                   "shutdown": ["systemctl", "poweroff"]}[action]
+        subprocess.Popen(cmdline)
+        return ""
+    r("system.restart", lambda: system("restart"))
+    r("system.reboot", lambda: system("reboot"))
+    r("system.shutdown", lambda: system("shutdown"))
+    r("voice.talk", lambda: voice.command("talk"))
+    r("voice.cancel", lambda: voice.command("cancel"))
+
+    # ---------- voice service events ----------
+    def on_voice_event(msg):
+        def apply():
+            state = msg.get("state", "idle")
+            bridge.set("voice", {k: v for k, v in msg.items() if k != "event"})
+            if state in ("listening", "speaking"):
+                spotify.duck_for_voice()
+            elif state == "idle":
+                spotify.resume_after_voice()
+        bridge.call_in_ui(apply)
+
+    class UIDispatch:
+        dispatch = staticmethod(bridge.dispatch_from_any_thread)
+
+    server = IPCServer(config.SOCKET_PATH, UIDispatch, on_voice_event)
+    server.start()
+
+    # ---------- QML ----------
+    engine = QQmlApplicationEngine()
+    engine.warnings.connect(lambda ws: [log.warning("QML: %s", w.toString()) for w in ws])
+    engine.rootContext().setContextProperty("ori", bridge)
+    engine.addImportPath(str(HERE / "qml"))
+    engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
+    if not engine.rootObjects():
+        log.error("QML failed to load")
+        return 1
+
+    signal.signal(signal.SIGTERM, lambda *_: app.quit())
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    tick = QTimer()          # lets Python see Ctrl+C / SIGTERM while Qt runs
+    tick.start(500)
+    tick.timeout.connect(lambda: None)
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

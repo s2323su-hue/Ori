@@ -1,0 +1,6 @@
+# Voice service (only needed if you keep the voice assistant)
+numpy
+faster-whisper>=1.0
+openwakeword>=0.6
+onnxruntime
+piper-tts>=1.2

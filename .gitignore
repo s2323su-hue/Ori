@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+*.log
+ori/qml/fonts/*.ttf
+.env*
+token*.json
+credentials.json
+.spotify_cache*
+*.tgz

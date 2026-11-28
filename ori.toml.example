@@ -1,0 +1,25 @@
+# Copy to ~/.config/ori/ori.toml and change only what you need.
+# Everything not listed here uses the built-in default.
+
+[display]
+theme = "auto"          # "auto" (dark from dark_from to dark_until), "light" or "dark"
+dark_from = "19:00"
+dark_until = "07:00"
+palette = "blue"        # blue, coral, mint, lilac  (swipe up/down on the clock to change)
+start_page = "clock"
+
+[lyrics]
+line_seconds = 3.2
+chaos = 1.0             # 0 = calm, 1 = playful, 1.5 = wild (knob 2 on the lyrics page)
+
+[voice]
+enabled = true
+use_ai_fallback = true  # false = commands only, no Ollama questions
+wake_threshold = 0.5
+
+[encoders]
+port = "/dev/ttyUSB0"
+volume_step = 3
+
+[logging]
+debug = false

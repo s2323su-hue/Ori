@@ -1,0 +1,105 @@
+import QtQuick
+import "."
+import QtQuick.Window
+
+Window {
+    id: win
+    width: 1280
+    height: 800
+    visible: true
+    visibility: Window.FullScreen
+    title: "Ori"
+    color: Theme.bg
+    Behavior on color { ColorAnimation { duration: 600 } }
+
+    readonly property var pageOrder: ["clock", "music", "lyrics", "rooms", "calendar", "today"]
+    property bool dockVisible: true
+
+    function stepPage(dir) {
+        var i = pageOrder.indexOf(ori.page)
+        i = (i + dir + pageOrder.length) % pageOrder.length
+        ori.go(pageOrder[i])
+        poke()
+    }
+    function poke() { dockVisible = true; dockTimer.restart() }
+    function pageItem(name) {
+        return ({ clock: clockPage, music: musicPage, lyrics: lyricsPage, rooms: roomsPage, calendar: calendarPage, today: todayPage })[name]
+    }
+
+    // Dock hides itself on the full-screen pages (clock, lyrics) after a while.
+    Timer {
+        id: dockTimer
+        interval: 5000
+        running: true
+        onTriggered: if (ori.page === "clock" || ori.page === "lyrics") win.dockVisible = false
+    }
+    Connections {
+        target: ori
+        function onPageChanged() { win.poke() }
+        function onKnob(knob, kind, dir) {
+            if (knob === 1 && kind === "turn") win.stepPage(dir)
+            else if (knob === 1 && kind === "press") { ori.go("clock"); win.poke() }
+            else if (knob === 2) { var p = win.pageItem(ori.page); if (p && p.knob) p.knob(kind, dir) }
+        }
+        function onToast(text) { toast.show(text) }
+        function onPowerMenu() { power.open = true }
+    }
+
+    component PageSlot: Item {
+        property string name
+        anchors.fill: parent
+        opacity: ori.page === name ? 1 : 0
+        scale: ori.page === name ? 1 : 0.985
+        visible: opacity > 0.01
+        enabled: ori.page === name
+        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+    }
+
+    Item {
+        id: pages
+        anchors.fill: parent
+
+        PageSlot { name: "clock";  ClockPage { id: clockPage; anchors.fill: parent } }
+        PageSlot { name: "music";  MusicPage { id: musicPage; anchors.fill: parent } }
+        PageSlot { name: "lyrics"; LyricsPage { id: lyricsPage; anchors.fill: parent; active: ori.page === "lyrics" } }
+        PageSlot { name: "rooms";  RoomsPage { id: roomsPage; anchors.fill: parent } }
+        PageSlot { name: "calendar"; CalendarPage { id: calendarPage; anchors.fill: parent } }
+        PageSlot { name: "today";  TodayPage { id: todayPage; anchors.fill: parent } }
+
+        // Horizontal swipe anywhere changes page; taps still reach buttons.
+        DragHandler {
+            id: swipe
+            target: null
+            xAxis.enabled: true
+            yAxis.enabled: false
+            property real startX: 0
+            onActiveChanged: {
+                if (active) startX = centroid.position.x
+                else {
+                    var dx = centroid.position.x - startX
+                    if (Math.abs(dx) > 140) win.stepPage(dx < 0 ? 1 : -1)
+                }
+            }
+        }
+        TapHandler { onTapped: win.poke() }
+    }
+
+    Dock {
+        id: dock
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: win.dockVisible ? 24 : -height - 10
+        opacity: win.dockVisible ? 1 : 0
+        pages: win.pageOrder
+        Behavior on anchors.bottomMargin { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
+        Behavior on opacity { NumberAnimation { duration: 300 } }
+        onPicked: function(name) { ori.go(name); win.poke() }
+    }
+
+    VolumePill { anchors.horizontalCenter: parent.horizontalCenter; y: 22 }
+    Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; y: 22 }
+    VoiceOverlay { anchors.fill: parent }
+    AlarmOverlay { anchors.fill: parent }
+    PowerMenu { id: power; anchors.fill: parent }
+}

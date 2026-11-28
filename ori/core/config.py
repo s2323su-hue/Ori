@@ -1,0 +1,105 @@
+"""Settings: defaults, overridden by ~/.config/ori/ori.toml.
+
+Secrets are never stored here. Ori reads them from the files your old
+AIClock install already uses (paths below), so nothing has to be copied.
+"""
+import copy
+import os
+import tomllib
+from pathlib import Path
+
+HOME = Path.home()
+LEGACY = HOME / "AIClock"
+
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", HOME / ".config")) / "ori"
+DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", HOME / ".local/share")) / "ori"
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "ori"
+CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "ori"
+RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/tmp/ori-{os.getuid()}"))
+SOCKET_PATH = RUNTIME_DIR / "ori.sock"
+
+DEFAULTS = {
+    "location": {"name": "Singapore", "lat": 1.3521, "lon": 103.8198, "timezone": "Asia/Singapore"},
+    "display": {
+        "theme": "auto",          # "auto" | "light" | "dark"
+        "dark_from": "19:00",     # used when theme = auto
+        "dark_until": "07:00",
+        "palette": "blue",        # blue | coral | mint | lilac
+        "clock_weight": 12,       # extra digit thickness in px (0 = plain Nunito Black)
+        "start_page": "clock",
+    },
+    "spotify": {
+        "env_file": str(LEGACY / ".env"),
+        "cache_file": str(LEGACY / ".spotify_cache"),
+        "local_device": "AI Clock",
+        "soloist_bin": "/usr/local/bin/soloist",
+        "soloist_ws": "127.0.0.1:8765",
+        "poll_seconds": 4.0,
+    },
+    "calendar": {
+        "enabled": True,
+        "token_file": str(LEGACY / "token.json"),
+        "credentials_file": str(LEGACY / "credentials.json"),
+        "days": 3,
+    },
+    "tuya": {
+        "enabled": True,
+        "env_file": str(LEGACY / "tuya" / ".env"),
+        "devices_file": str(LEGACY / "tuya" / "devices.json"),
+        "space_id": "65339963",
+        "refresh_seconds": 120,
+    },
+    "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3},
+    "audio": {"alarm_sound": "", "volume_max": 100},
+    "lyrics": {"line_seconds": 3.2, "chaos": 1.0},
+    "voice": {
+        "enabled": True,
+        "wake_model": str(LEGACY / "hey_ori.onnx"),
+        "wake_threshold": 0.5,
+        "mic_source": "ori_aec_mic",
+        "whisper_model": "base.en",
+        "piper_model": str(LEGACY / "voices" / "en_US-lessac-medium.onnx"),
+        "pitch": 320,
+        "ollama_url": "http://localhost:8000/api/chat",
+        "ollama_model": "llama3.2:3b",
+        "use_ai_fallback": True,
+    },
+    "logging": {"debug": False},
+}
+
+
+def _merge(base, extra):
+    for key, value in extra.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            _merge(base[key], value)
+        else:
+            base[key] = value
+    return base
+
+
+def load():
+    cfg = copy.deepcopy(DEFAULTS)
+    path = CONFIG_DIR / "ori.toml"
+    if path.exists():
+        with path.open("rb") as handle:
+            _merge(cfg, tomllib.load(handle))
+    for folder in (CONFIG_DIR, DATA_DIR, STATE_DIR, CACHE_DIR, RUNTIME_DIR):
+        folder.mkdir(parents=True, exist_ok=True)
+    return cfg
+
+
+def read_env_file(path):
+    """Tiny KEY=VALUE reader so we don't depend on python-dotenv."""
+    values = {}
+    path = Path(path)
+    if not path.exists():
+        return values
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().removeprefix("export ").strip()
+        value = value.strip().strip('"').strip("'")
+        values[key] = value
+    return values

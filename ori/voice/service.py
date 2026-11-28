@@ -1,0 +1,363 @@
+"""Ori voice service. Runs separately from the display:  python3 -m ori.voice.service
+
+  wake word ("hey Ori") or long-press knob 3
+    -> record until you stop talking (not a fixed 5 s)
+    -> Whisper (kept loaded)
+    -> fast keyword commands -> display app over the local socket
+    -> otherwise, if enabled, a short answer from the local AI (Ollama)
+    -> Piper voice (kept loaded) -> speaker
+
+Turn the AI fallback off with [voice] use_ai_fallback = false; commands keep working.
+"""
+import json
+import logging
+import math
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import wave
+
+import numpy as np
+from array import array
+from collections import deque
+from pathlib import Path
+
+from ..core import config, log as logsetup
+from ..core.commands import Dispatcher
+from ..core.ipc import IPCClient, IPCServer
+from . import intents
+
+RATE = 16000
+FRAME = 1280                 # 80 ms, what openWakeWord expects
+log = logging.getLogger("voice")
+HERE = Path(__file__).resolve().parent.parent
+SYSTEM_PROMPT = (
+    "You are Ori, a small, warm desk speaker made by Softline Studios. You are talking out loud, "
+    "so answer in one or two short, friendly sentences. No lists, no markdown, no emoji. "
+    "If you don't know something current (news, prices), say so briefly."
+)
+
+
+class Mic:
+    """One long-running parec stream shared by wake word and recording."""
+
+    def __init__(self, source):
+        self.source = self._pick(source)
+        self.frames = queue.Queue(maxsize=200)
+        threading.Thread(target=self._run, name="mic", daemon=True).start()
+
+    @staticmethod
+    def _pick(source):
+        """Use the echo-cancelled mic if it exists, otherwise the default mic."""
+        try:
+            listing = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, text=True, timeout=5).stdout
+            if source in listing:
+                return source
+            log.warning("mic source %s not found (is echo cancellation loaded?); using default mic", source)
+        except Exception:
+            pass
+        return "@DEFAULT_SOURCE@"
+
+    def _run(self):
+        cmd = ["parec", f"--device={self.source}", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1",
+               "--latency-msec=40"]
+        while True:
+            try:
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+                need = FRAME * 2
+                while True:
+                    buf = b""
+                    while len(buf) < need:
+                        chunk = proc.stdout.read(need - len(buf))
+                        if not chunk:
+                            raise EOFError
+                        buf += chunk
+                    try:
+                        self.frames.put_nowait(buf)
+                    except queue.Full:
+                        self.frames.get_nowait()   # drop oldest; never block the mic
+                        self.frames.put_nowait(buf)
+            except Exception as exc:
+                log.warning("mic stream ended (%s); restarting", exc)
+                time.sleep(2)
+
+    def read(self, timeout=1.0):
+        return self.frames.get(timeout=timeout)
+
+    def flush(self):
+        while not self.frames.empty():
+            try:
+                self.frames.get_nowait()
+            except queue.Empty:
+                break
+
+
+def rms(frame):
+    a = array("h")
+    a.frombytes(frame)
+    return math.sqrt(sum(x * x for x in a) / len(a)) if a else 0.0
+
+
+class Voice:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.ui = IPCClient(config.SOCKET_PATH, timeout=10)
+        self.talk_now = threading.Event()
+        self.cancelled = threading.Event()
+        self.player = None
+        self.history = deque(maxlen=8)
+        self.last_chat = 0.0
+        self.noise = deque(maxlen=40)
+
+        log.info("loading models…")
+        self.mic = Mic(cfg["mic_source"])
+        self.wake = self._load_wake()
+        from faster_whisper import WhisperModel
+        self.whisper = WhisperModel(cfg["whisper_model"], device="cpu", compute_type="int8")
+        self.tts = Speaker(cfg)
+        log.info("ready")
+
+        # Little socket so the display can say "talk now" / "cancel".
+        d = Dispatcher()
+        d.register("talk", lambda: self.talk_now.set() or "")
+        d.register("cancel", self.cancel)
+        IPCServer(config.RUNTIME_DIR / "ori-voice.sock", d, lambda e: None).start()
+
+    def _load_wake(self):
+        path = Path(self.cfg["wake_model"])
+        if not path.exists():
+            log.warning("wake model %s not found; only knob 3 will start listening", path)
+            return None
+        from openwakeword.model import Model
+        try:
+            return Model(wakeword_models=[str(path)], inference_framework="onnx")
+        except TypeError:   # older openWakeWord
+            return Model(wakeword_model_paths=[str(path)])
+
+    # ---------- state to the display ----------
+    def state(self, state, **extra):
+        self.ui.event(state=state, **extra)
+
+    def cancel(self):
+        self.cancelled.set()
+        self.tts.stop()
+        return ""
+
+    # ---------- main loop ----------
+    def run(self):
+        threshold = float(self.cfg["wake_threshold"])
+        while True:
+            if self.talk_now.is_set():
+                self.talk_now.clear()
+                self.converse()
+                continue
+            try:
+                frame = self.mic.read(0.5)
+            except queue.Empty:
+                continue
+            self.noise.append(rms(frame))
+            if self.wake is None:
+                continue
+            scores = self.wake.predict(np.frombuffer(frame, dtype=np.int16))
+            if scores and max(scores.values()) >= threshold:
+                log.info("wake word (%.2f)", max(scores.values()))
+                self.wake.reset()
+                self.converse()
+
+    def converse(self):
+        """One exchange, plus follow-ups while Ori is asking you something."""
+        follow_up = False
+        for _ in range(4):
+            self.cancelled.clear()
+            self.state("listening")
+            self.tts.earcon("listen")
+            audio = self.record(initial_timeout=4.0 if follow_up else 6.0)
+            if self.cancelled.is_set() or not audio:
+                break
+            self.state("thinking")
+            text = self.transcribe(audio)
+            log.info("heard: %r", text)
+            if not text:
+                break
+            reply, keep_listening = self.respond(text)
+            if self.cancelled.is_set():
+                break
+            if reply:
+                self.state("speaking", heard=text, reply=reply)
+                self.tts.say(reply)
+            if not keep_listening or self.cancelled.is_set():
+                break
+            follow_up = True
+        self.mic.flush()
+        if self.wake is not None:
+            self.wake.reset()
+        self.state("idle")
+
+    # ---------- listening ----------
+    def record(self, initial_timeout=6.0, silence_s=0.9, max_s=12.0):
+        self.mic.flush()
+        floor = sorted(self.noise)[len(self.noise) // 2] if self.noise else 200
+        threshold = max(450.0, floor * 3.5)
+        pre = deque(maxlen=4)
+        out = []
+        started = None
+        last_voice = None
+        t0 = time.monotonic()
+        while not self.cancelled.is_set():
+            try:
+                frame = self.mic.read(1.0)
+            except queue.Empty:
+                continue
+            now = time.monotonic()
+            level = rms(frame)
+            if started is None:
+                pre.append(frame)
+                if level >= threshold:
+                    started = last_voice = now
+                    out.extend(pre)
+                elif now - t0 > initial_timeout:
+                    return b""
+            else:
+                out.append(frame)
+                if level >= threshold * 0.8:
+                    last_voice = now
+                if (now - started > 0.3 and now - last_voice >= silence_s) or now - started > max_s:
+                    break
+        return b"".join(out)
+
+    def transcribe(self, pcm):
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        segments, _ = self.whisper.transcribe(
+            audio, language="en", beam_size=3, condition_on_previous_text=False,
+            initial_prompt="Ori, Spotify, lyrics, alarm, timer, lights, scene, weather, calendar.")
+        text = " ".join(s.text for s in segments).strip()
+        # Whisper's favourite hallucinations on silence.
+        if text.lower().strip(" .!") in ("", "you", "thank you", "thanks for watching", "bye"):
+            return ""
+        return text
+
+    # ---------- understanding ----------
+    def respond(self, text):
+        hit = intents.match(text)
+        if hit:
+            name, args = hit
+            if name == "noop":
+                return "", False
+            if name == "music.pause" and self._alarm_ringing():
+                return "", False   # "stop" silenced the alarm instead of the music
+            reply = self.ui.command(name, **args)
+            say = reply.get("say") or ("" if reply.get("ok") else "Sorry, that didn't work.")
+            if name == "ui.page" or name == "ui.theme":
+                say = ""   # the screen already answers
+            elif name in ("music.play", "music.pause", "music.next", "music.previous", "volume.up", "volume.down",
+                          "lights.on", "lights.off", "volume.set"):
+                say = ""   # an acknowledgement chime is enough
+                self.tts.earcon("done")
+            return say, False
+        if not self.cfg.get("use_ai_fallback", True):
+            return "Sorry, I can only do music, lights, alarms, timers, weather and your calendar.", False
+        answer = self.ask_ai(text)
+        return answer, answer.rstrip().endswith("?")
+
+    def _alarm_ringing(self):
+        # "stop" while an alarm rings should stop the alarm, not the music.
+        res = self.ui.command("alarm.dismiss")
+        return res.get("say") == "Okay."
+
+    def ask_ai(self, text):
+        if time.monotonic() - self.last_chat > 180:
+            self.history.clear()
+        self.last_chat = time.monotonic()
+        self.history.append({"role": "user", "content": text})
+        body = json.dumps({
+            "model": self.cfg["ollama_model"],
+            "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *self.history],
+            "stream": False,
+            "keep_alive": "30m",
+            "options": {"temperature": 0.4, "num_predict": 90},
+        }).encode()
+        try:
+            req = urllib.request.Request(self.cfg["ollama_url"], data=body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                answer = json.loads(resp.read())["message"]["content"].strip()
+        except Exception as exc:
+            log.warning("AI fallback failed: %s", exc)
+            return "Sorry, my thinking brain isn't answering right now."
+        answer = answer.replace("*", "").replace("#", "")
+        self.history.append({"role": "assistant", "content": answer})
+        return answer
+
+
+class Speaker:
+    """Piper kept in memory; sox for Ori's higher pitch; paplay to the speakers."""
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.voice = None
+        self.proc = None
+        self.lock = threading.Lock()
+        model = Path(cfg["piper_model"])
+        try:
+            from piper.voice import PiperVoice
+            self.voice = PiperVoice.load(str(model))
+        except Exception as exc:
+            log.warning("Piper in-process failed (%s); will use the piper command per reply", exc)
+        self.sox = shutil.which("sox")
+        self.assets = HERE / "assets"
+
+    def _synth(self, text, path):
+        if self.voice is not None:
+            with wave.open(str(path), "wb") as wav:
+                if hasattr(self.voice, "synthesize_wav"):      # piper-tts >= 1.3
+                    self.voice.synthesize_wav(text, wav)
+                else:                                          # piper-tts 1.2
+                    self.voice.synthesize(text, wav)
+            return
+        subprocess.run([sys.executable, "-m", "piper", "--model", self.cfg["piper_model"], "--output_file", str(path)],
+                       input=text, text=True, check=True, capture_output=True, timeout=30)
+
+    def say(self, text):
+        with self.lock, tempfile.TemporaryDirectory() as tmp:
+            raw, out = Path(tmp) / "raw.wav", Path(tmp) / "out.wav"
+            try:
+                self._synth(text, raw)
+                if self.sox and self.cfg.get("pitch"):
+                    subprocess.run([self.sox, str(raw), str(out), "pitch", str(self.cfg["pitch"])], check=True, timeout=20)
+                else:
+                    out = raw
+                self._play(out)
+            except Exception as exc:
+                log.warning("speech failed: %s", exc)
+
+    def earcon(self, name):
+        path = self.assets / f"{name}.wav"
+        if path.exists():
+            subprocess.Popen(["paplay", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def _play(self, path):
+        self.proc = subprocess.Popen(["paplay", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.proc.wait()
+        self.proc = None
+
+    def stop(self):
+        p = self.proc
+        if p and p.poll() is None:
+            p.terminate()
+
+
+def main():
+    cfg = config.load()
+    logsetup.setup("ori-voice", cfg["logging"]["debug"])
+    if not cfg["voice"].get("enabled", True):
+        log.info("voice disabled in config; exiting")
+        return 0
+    Voice(cfg["voice"]).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

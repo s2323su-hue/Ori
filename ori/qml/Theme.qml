@@ -1,0 +1,42 @@
+pragma Singleton
+import QtQuick
+
+// One place for every colour, font and timing. Light and dark only differ here.
+QtObject {
+    readonly property bool dark: ori.dark
+
+    readonly property color bg:      dark ? "#0d0d10" : "#f5f3ef"
+    readonly property color ink:     dark ? "#f5f5f7" : "#17161c"
+    readonly property color muted:   dark ? "#a1a1aa" : "#5d5b66"
+    readonly property color track:   dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0.09, 0.086, 0.11, 0.10)
+    readonly property color glass:   dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.72)
+    readonly property color glassHi: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.95)
+    readonly property color line:    dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.95)
+    readonly property color shadow:  dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0.12, 0.12, 0.24, 0.10)
+    readonly property color onTile:  "#ffffff"
+    readonly property color onTileInk: "#17161c"
+
+    // StandBy digit colours, four per palette (one per digit).
+    readonly property var palettes: ({
+        "blue":  { "light": ["#1d7fe6", "#56b8f2", "#2a90ee", "#7cc9f5"], "dark": ["#2f8cff", "#6cc4ff", "#3d9bff", "#8fd3ff"] },
+        "coral": { "light": ["#f0544f", "#ff8a65", "#f26b5b", "#ffab91"], "dark": ["#ff6b5e", "#ff9a7a", "#ff7d6b", "#ffb59e"] },
+        "mint":  { "light": ["#12a37a", "#4fd1a5", "#1db88a", "#7ee0bd"], "dark": ["#2ee6a6", "#7cf2c8", "#3fe0a8", "#a3f7d8"] },
+        "lilac": { "light": ["#7c5cff", "#a98bff", "#8a6dff", "#c4b0ff"], "dark": ["#9b7dff", "#c2a8ff", "#a68dff", "#d6c8ff"] }
+    })
+    readonly property var paletteNames: ["blue", "coral", "mint", "lilac"]
+    readonly property var digits: (palettes[ori.palette] || palettes["blue"])[dark ? "dark" : "light"]
+    readonly property color accent: digits[0]
+
+    // Lyric emphasis colours.
+    readonly property var lyricAccents: dark
+        ? ["#ff6b6b", "#5ea2ff", "#a98bff", "#3ddc97", "#ff9f43"]
+        : ["#e5484d", "#1f6feb", "#7c4dff", "#138a55", "#d9480f"]
+
+    readonly property string clockFont: "Nunito"
+    readonly property string uiFont: "Inter"
+    readonly property string serifFont: "Instrument Serif"
+
+    readonly property int radius: 28
+    readonly property int fast: 180
+    readonly property int normal: 320
+}

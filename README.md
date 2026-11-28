@@ -1,0 +1,98 @@
+# Ori 2
+
+A fresh rebuild of the Ori software for the Raspberry Pi 5 smart display and speaker by Softline Studios.
+It installs **next to** your old `~/AIClock` app, so you can switch between the two at any time.
+
+## Install
+
+Copy this folder to the Pi as `~/ori-next`, then run:
+
+```bash
+cd ~/ori-next
+bash install.sh
+ori-switch new      # stop the old app and start Ori 2
+```
+
+To go back: `ori-switch old`. Logs: `ori-logs`.
+
+Ori 2 reads the keys and sign-ins your old install already has, so you don't copy any secrets:
+
+| What | File it reads |
+|---|---|
+| Spotify keys | `~/AIClock/.env` (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`) |
+| Spotify sign-in | `~/AIClock/.spotify_cache` |
+| Google Calendar | `~/AIClock/token.json`, `~/AIClock/credentials.json` |
+| Tuya | `~/AIClock/tuya/.env`, `~/AIClock/tuya/devices.json` |
+| Wake word, voice | `~/AIClock/hey_ori.onnx`, `~/AIClock/voices/en_US-lessac-medium.onnx` |
+
+You can change any path in `~/.config/ori/ori.toml`. Your old alarms are imported the first time Ori 2 starts.
+
+If you reset your Google or Spotify secrets, sign in again with `ori-google-signin` or `ori-spotify-signin`.
+
+## Pages
+
+There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**. Tap the dock or swipe left and right to move between them.
+
+- **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. Set `clock_weight` under `[display]` to make the digits thicker or thinner (default 12, 0 = plain Nunito Black).
+- **Music** shows the album art, a scrubber, the playback controls and volume.
+- **Lyrics** shows one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word. Tap to play or pause, and long-press to go back to Music.
+- **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.
+- **Calendar** shows a full month with coloured dots for each day's events. Tap a day to list its events, and swipe up or down on the grid (or use the arrows) to change month.
+- **Today** shows the next three days of your calendar on the left and alarms and timers on the right. Tap **+** to add an alarm, or tap an existing alarm to edit it.
+
+By default, dark mode turns on from 19:00 to 07:00. You can change these times or force one mode in `ori.toml`.
+
+## Knobs
+
+| Knob | Turn | Press | Hold |
+|---|---|---|---|
+| 1 | next / previous page | go to Clock | — |
+| 2 | page control: palette · seek · lyric playfulness · light brightness · month · scroll agenda | page action: light/dark · next song · replay line · all lights on/off · back to today · refresh calendar | — |
+| 3 | volume | play / pause | talk to Ori |
+| 1 + 2 | | | 3 s: power menu |
+
+When an alarm is ringing, press knob 1 or 2 to snooze it, or press knob 3 to stop it.
+
+## Voice
+
+Say "Hey Ori", or hold knob 3. Ori records until you stop talking.
+
+Ori handles music, volume, lights and scenes, alarms, timers, the time, the weather and your calendar straight away, without any AI. Anything else goes to the local Ollama model for a short answer.
+
+To keep only the commands, set `use_ai_fallback = false` under `[voice]`. To turn voice off entirely, set `enabled = false`.
+
+Some example phrases:
+
+- "pause" · "skip" · "play some lofi" · "what song is this" · "volume 40"
+- "lights off" · "turn on the desk lamp" · "relax scene" · "dark mode"
+- "wake me up at 6:30 on weekdays" · "set a timer for 10 minutes" · "stop the alarm"
+- "what's the weather" · "what's on my calendar"
+
+## How it's built
+
+```
+ori/
+  main.py           starts the display app and wires everything together
+  bridge.py         the one object the QML interface talks to
+  core/             settings, logging, network monitor, command layer, local socket
+  services/         spotify, lyrics, calendar, weather, tuya, alarms, volume, encoders
+  qml/              the interface (Qt Quick, drawn on the GPU)
+  voice/            the voice service (separate process) and the keyword commands
+  tools/            sign-in helpers
+```
+
+Touch, knobs and voice all call the same commands, such as `music.next` or `alarm.add`. You can also send these yourself from a script over `$XDG_RUNTIME_DIR/ori.sock`:
+
+```bash
+echo '{"cmd":"music.next"}' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/ori.sock
+```
+
+## Fixes compared with the old app
+
+- **Spotify:** it now checks what's playing every 4 s instead of every 0.5 s and slows down when Spotify asks it to. The progress bar still moves smoothly because it is estimated between checks.
+- **Network:** when the internet is down, services wait for it to come back instead of retrying non-stop.
+- **Google Calendar:** an expired sign-in now shows "Sign in again" instead of failing every minute.
+- **Alarms:** editing an alarm keeps its repeat days, "next alarm" takes the repeat days into account, and an alarm can no longer be missed or fire twice.
+- **Speed:** volume changes and network calls never block the screen.
+- **Pages:** pages are opened by name, so adding a page can't break the knobs or the voice commands.
+- **Log:** the log rotates at 2 MB, and the same error is written at most once every 5 minutes.
