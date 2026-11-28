@@ -41,35 +41,37 @@ Item {
         }
     }
 
-    // The digits.
+    // The digits. Size, thickness and font come from ori.toml ([display] clock_size,
+    // clock_weight, clock_font) so they can be tuned without touching code.
+    readonly property real S: ori.clockSize
     Row {
         id: digits
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: 6
-        spacing: -112 - ori.clockWeight
+        anchors.verticalCenterOffset: -10
+        spacing: -page.S * 0.12 - ori.clockWeight
 
-        Digit { value: page.hh[0]; tint: Theme.digits[0]; z: 1 }
-        Digit { value: page.hh[1]; tint: Theme.digits[1]; z: 2 }
+        Digit { value: page.hh[0]; tint: Theme.digits[0]; z: 1; phase: 0 }
+        Digit { value: page.hh[1]; tint: Theme.digits[1]; z: 2; phase: 900 }
         Item {
-            width: 150; height: 10; z: 5
+            width: page.S * 0.34; height: 10; z: 5
             anchors.verticalCenter: parent.verticalCenter
             Column {
                 anchors.centerIn: parent
-                spacing: 96
+                spacing: page.S * 0.18
                 Repeater {
                     model: 2
                     Rectangle {
-                        width: 74; height: 74; radius: 37
-                        color: Theme.dark ? "#ffffff" : "#ffffff"
+                        width: page.S * 0.15; height: width; radius: width / 2
+                        color: "#ffffff"
                         opacity: Theme.dark ? 0.92 : 1
                         border.width: Theme.dark ? 0 : 1
-                        border.color: Qt.rgba(0, 0, 0, 0.04)
+                        border.color: Qt.rgba(0, 0, 0, 0.05)
                     }
                 }
             }
         }
-        Digit { value: page.mm[0]; tint: Theme.digits[2]; z: 3 }
-        Digit { value: page.mm[1]; tint: Theme.digits[3]; z: 4 }
+        Digit { value: page.mm[0]; tint: Theme.digits[2]; z: 3; phase: 1700 }
+        Digit { value: page.mm[1]; tint: Theme.digits[3]; z: 4; phase: 2500 }
     }
 
     // Under the clock: next alarm or running timer, very quiet.
@@ -104,20 +106,23 @@ Item {
         id: d
         property string value: "0"
         property color tint: "#1d7fe6"
-        // Extra thickness in pixels on top of Nunito Black (settable in ori.toml: clock_weight).
-        property real bold: ori.clockWeight
-        width: 340
-        height: 520
+        property int phase: 0                    // so the digits bob out of step
+        readonly property real S: ori.clockSize
+        property real bold: ori.clockWeight      // extra thickness in px
+        width: S * 0.64 + bold
+        height: S * 0.95
 
-        // The glyph is stamped in a small circle of copies, then flattened into one
-        // layer, which makes the strokes fatter while keeping the rounded ends.
+        // The glyph is stamped in a small circle of copies and flattened into one
+        // layer: fatter, rounder strokes ("bubbly") that keep their soft ends.
         Item {
             id: glyph
-            x: -100; y: -120
-            width: d.width + 200; height: d.height + 240
-            opacity: 0.94
+            readonly property real pad: d.S * 0.3
+            x: -pad; y: -pad
+            width: d.width + pad * 2; height: d.height + pad * 2
+            opacity: 0.95
             layer.enabled: true
             layer.smooth: true
+            transform: Translate { id: bob }
             Repeater {
                 model: d.bold > 0 ? 17 : 1
                 Text {
@@ -125,24 +130,36 @@ Item {
                     readonly property real a: index * Math.PI * 2 / 16
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: index === 0 ? 0 : Math.cos(a) * d.bold
-                    anchors.verticalCenterOffset: -12 + (index === 0 ? 0 : Math.sin(a) * d.bold)
+                    anchors.verticalCenterOffset: index === 0 ? 0 : Math.sin(a) * d.bold
                     text: d.value
                     font.family: Theme.clockFont
-                    font.pixelSize: 560
-                    font.weight: Font.Black
+                    font.pixelSize: d.S
+                    font.weight: Theme.clockFont === "Nunito" ? Font.Black : Font.Bold
                     color: d.tint
                     Behavior on color { ColorAnimation { duration: 700 } }
                 }
             }
         }
-        // A soft "roll" whenever the digit changes.
-        onValueChanged: roll.restart()
+
+        // Gentle float, like bubbles. Out of step per digit.
         SequentialAnimation {
-            id: roll
+            running: page.visible; loops: Animation.Infinite
+            PauseAnimation { duration: d.phase }
+            SequentialAnimation {
+                loops: Animation.Infinite
+                NumberAnimation { target: bob; property: "y"; to: -d.S * 0.012; duration: 2600; easing.type: Easing.InOutSine }
+                NumberAnimation { target: bob; property: "y"; to: d.S * 0.012; duration: 2600; easing.type: Easing.InOutSine }
+            }
+        }
+
+        // A squishy pop whenever the digit changes.
+        onValueChanged: pop.restart()
+        SequentialAnimation {
+            id: pop
             ParallelAnimation {
-                NumberAnimation { target: glyph; property: "y"; from: -170; to: -120; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
-                NumberAnimation { target: glyph; property: "opacity"; from: 0; to: 0.94; duration: 320; easing.type: Easing.OutCubic }
-                NumberAnimation { target: glyph; property: "scale"; from: 0.92; to: 1; duration: 520; easing.type: Easing.OutBack }
+                NumberAnimation { target: glyph; property: "opacity"; from: 0; to: 0.95; duration: 260; easing.type: Easing.OutCubic }
+                NumberAnimation { target: glyph; property: "scale"; from: 0.6; to: 1; duration: 650; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+                NumberAnimation { target: glyph; property: "y"; from: -glyph.pad - d.S * 0.08; to: -glyph.pad; duration: 650; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
             }
         }
     }

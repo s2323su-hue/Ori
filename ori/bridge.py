@@ -74,6 +74,10 @@ class Bridge(QObject):
 
     clockWeightChanged = Signal()
     clockWeight = _prop(float, "_clockWeight", clockWeightChanged)
+    clockSizeChanged = Signal()
+    clockSize = _prop(float, "_clockSize", clockSizeChanged)
+    clockFontChanged = Signal()
+    clockFont = _prop(str, "_clockFont", clockFontChanged)
 
     _invoke = Signal(object)
 
@@ -105,7 +109,9 @@ class Bridge(QObject):
         self._voice = {"state": "idle"}
         self._knobs = False
         self._lyricsTuning = dict(cfg.get("lyrics", {}))
-        self._clockWeight = float(d.get("clock_weight", 12))
+        self._clockWeight = float(d.get("clock_weight", 16))
+        self._clockSize = float(d.get("clock_size", 420))
+        self._clockFont = str(d.get("clock_font", "Fredoka"))
         self._ui_thread = threading.current_thread()
         self._invoke.connect(self._run_invoke, Qt.QueuedConnection)
 

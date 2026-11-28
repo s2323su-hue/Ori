@@ -32,7 +32,7 @@ QtObject {
         ? ["#ff6b6b", "#5ea2ff", "#a98bff", "#3ddc97", "#ff9f43"]
         : ["#e5484d", "#1f6feb", "#7c4dff", "#138a55", "#d9480f"]
 
-    readonly property string clockFont: "Nunito"
+    readonly property string clockFont: ori.clockFont
     readonly property string uiFont: "Inter"
     readonly property string serifFont: "Instrument Serif"
 

@@ -15,7 +15,27 @@ ori-switch new      # stop the old app and start Ori 2
 
 To go back: `ori-switch old`. Logs: `ori-logs`.
 
-Ori 2 reads the keys and sign-ins your old install already has, so you don't copy any secrets:
+Ori 2 starts by itself on every boot once `ori-switch new` has been run.
+
+### Updating
+
+```bash
+cd ~/ori-next && git pull && systemctl --user restart ori-ui ori-assistant
+```
+
+If an update mentions new fonts, also run `bash ori/tools/fetch_fonts.sh`.
+
+### Retiring the old app
+
+When Ori 2 is working, run:
+
+```bash
+bash ~/ori-next/ori/tools/retire_old_app.sh
+```
+
+It removes the old services, copies the keys and voice files Ori 2 needs into `~/.config/ori/keys` and `~/.local/share/ori/models`, gives the voice assistant its own libraries, and renames `~/AIClock` to `~/AIClock.old`. After a few days without problems, delete it with `rm -rf ~/AIClock.old`. After this, `ori-switch old` no longer works.
+
+Until the old app is retired, Ori 2 reads the keys and sign-ins your old install already has, so you don't copy any secrets:
 
 | What | File it reads |
 |---|---|
@@ -33,7 +53,7 @@ If you reset your Google or Spotify secrets, sign in again with `ori-google-sign
 
 There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**. Tap the dock or swipe left and right to move between them.
 
-- **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. Set `clock_weight` under `[display]` to make the digits thicker or thinner (default 12, 0 = plain Nunito Black).
+- **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change. Under `[display]` you can set `clock_font` (`"Fredoka"` for bubbly, `"Nunito"` for narrower), `clock_size` (default 420) and `clock_weight` (extra thickness, default 16).
 - **Music** shows the album art, a scrubber, the playback controls and volume.
 - **Lyrics** shows one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word. Tap to play or pause, and long-press to go back to Music.
 - **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.

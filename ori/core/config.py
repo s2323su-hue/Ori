@@ -18,6 +18,15 @@ CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", HOME / ".cache")) / "ori"
 RUNTIME_DIR = Path(os.environ.get("XDG_RUNTIME_DIR", f"/tmp/ori-{os.getuid()}"))
 SOCKET_PATH = RUNTIME_DIR / "ori.sock"
 
+# Where keys and voice models live once the old app is retired
+# (tools/retire_old_app.sh moves them here). Until then, the old folder is used.
+KEYS_DIR = CONFIG_DIR / "keys"
+MODELS_DIR = DATA_DIR / "models"
+
+
+def _pick(new, old):
+    return str(new) if Path(new).exists() else str(old)
+
 DEFAULTS = {
     "location": {"name": "Singapore", "lat": 1.3521, "lon": 103.8198, "timezone": "Asia/Singapore"},
     "display": {
@@ -25,12 +34,14 @@ DEFAULTS = {
         "dark_from": "19:00",     # used when theme = auto
         "dark_until": "07:00",
         "palette": "blue",        # blue | coral | mint | lilac
-        "clock_weight": 12,       # extra digit thickness in px (0 = plain Nunito Black)
+        "clock_font": "Fredoka",  # "Fredoka" (bubbly) or "Nunito" (rounded, narrower)
+        "clock_size": 420,        # digit height in px
+        "clock_weight": 16,       # extra digit thickness in px (0 = the plain font)
         "start_page": "clock",
     },
     "spotify": {
-        "env_file": str(LEGACY / ".env"),
-        "cache_file": str(LEGACY / ".spotify_cache"),
+        "env_file": _pick(KEYS_DIR / "spotify.env", LEGACY / ".env"),
+        "cache_file": _pick(KEYS_DIR / "spotify_cache", LEGACY / ".spotify_cache"),
         "local_device": "AI Clock",
         "soloist_bin": "/usr/local/bin/soloist",
         "soloist_ws": "127.0.0.1:8765",
@@ -38,14 +49,14 @@ DEFAULTS = {
     },
     "calendar": {
         "enabled": True,
-        "token_file": str(LEGACY / "token.json"),
-        "credentials_file": str(LEGACY / "credentials.json"),
+        "token_file": _pick(KEYS_DIR / "google_token.json", LEGACY / "token.json"),
+        "credentials_file": _pick(KEYS_DIR / "google_credentials.json", LEGACY / "credentials.json"),
         "days": 3,
     },
     "tuya": {
         "enabled": True,
-        "env_file": str(LEGACY / "tuya" / ".env"),
-        "devices_file": str(LEGACY / "tuya" / "devices.json"),
+        "env_file": _pick(KEYS_DIR / "tuya.env", LEGACY / "tuya" / ".env"),
+        "devices_file": _pick(KEYS_DIR / "tuya_devices.json", LEGACY / "tuya" / "devices.json"),
         "space_id": "65339963",
         "refresh_seconds": 120,
     },
@@ -54,11 +65,11 @@ DEFAULTS = {
     "lyrics": {"line_seconds": 3.2, "chaos": 1.0},
     "voice": {
         "enabled": True,
-        "wake_model": str(LEGACY / "hey_ori.onnx"),
+        "wake_model": _pick(MODELS_DIR / "hey_ori.onnx", LEGACY / "hey_ori.onnx"),
         "wake_threshold": 0.5,
         "mic_source": "ori_aec_mic",
         "whisper_model": "base.en",
-        "piper_model": str(LEGACY / "voices" / "en_US-lessac-medium.onnx"),
+        "piper_model": _pick(MODELS_DIR / "voices" / "en_US-lessac-medium.onnx", LEGACY / "voices" / "en_US-lessac-medium.onnx"),
         "pitch": 320,
         "ollama_url": "http://localhost:8000/api/chat",
         "ollama_model": "llama3.2:3b",

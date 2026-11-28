@@ -40,6 +40,11 @@ def main():
     for font in (HERE / "qml" / "fonts").glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(font))
 
+    wanted = cfg["display"].get("clock_font", "Fredoka")
+    if wanted not in QFontDatabase.families():
+        log.warning("clock font %s not installed (run tools/fetch_fonts.sh); using Nunito", wanted)
+        cfg["display"]["clock_font"] = "Nunito"
+
     net = NetworkMonitor()
     net.start()
     commands = Dispatcher()

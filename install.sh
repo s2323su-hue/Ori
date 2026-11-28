@@ -27,15 +27,8 @@ else
   "$ORI/venv/bin/pip" install -r "$ORI/requirements-voice.txt" || echo "Voice libraries failed to install; the display still works."
 fi
 
-say "3/5  Fonts (Nunito, Inter, Instrument Serif)"
-FONTS="$ORI/ori/qml/fonts"
-mkdir -p "$FONTS"
-get() { [ -s "$FONTS/$1" ] || curl -fsSL -o "$FONTS/$1" "$2" || echo "  couldn't download $1 (Ori falls back to system fonts)"; }
-get Nunito-Black.ttf        "https://cdn.jsdelivr.net/fontsource/fonts/nunito@latest/latin-900-normal.ttf"
-get Nunito-Variable.ttf     "https://github.com/google/fonts/raw/main/ofl/nunito/Nunito%5Bwght%5D.ttf"
-get Inter-Variable.ttf      "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf"
-get InstrumentSerif-Italic.ttf  "https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Italic.ttf"
-get InstrumentSerif-Regular.ttf "https://github.com/google/fonts/raw/main/ofl/instrumentserif/InstrumentSerif-Regular.ttf"
+say "3/5  Fonts (Fredoka, Nunito, Inter, Instrument Serif)"
+bash "$ORI/ori/tools/fetch_fonts.sh"
 
 say "4/5  Services"
 mkdir -p "$UNITS" "$BIN" "$HOME/.config/ori"
