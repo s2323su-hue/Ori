@@ -1,33 +1,40 @@
 import QtQuick
+import QtQuick.Effects
 import "."
 
-// MorningBlues-style lyrics: one line at a time, each with its own personality.
+// Lyrics. This page does the timing; the look comes from one of the styles:
+//   playful  - one line at a time, every line rolls its own animation (MorningBlues-ish)
+//   flow     - the whole song scrolls, current line big with a karaoke sweep
+//   type     - a big line typed out letter by letter
+//   collage  - lines pile up around the screen like a poster
+// Swipe up/down or turn knob 2 to change style. Press knob 2 for the album-art backdrop.
 Item {
     id: page
     property bool active: false
     readonly property var np: ori.nowPlaying
     readonly property var lines: ori.lyrics
-    property int index: -2
-    property var current: null
+    readonly property bool synced: ori.lyricsStatus === "ok"
+    property int index: -1
     property real chaos: ori.lyricsTuning.chaos !== undefined ? ori.lyricsTuning.chaos : 1.0
     property real lineSeconds: ori.lyricsTuning.line_seconds || 3.2
-    readonly property bool synced: ori.lyricsStatus === "ok"
-    readonly property bool gap: synced && index >= 0 && lines[index] && lines[index].text === ""
 
-    // knob 2: turn = calmer / wilder
+    readonly property var styleNames: ({ playful: "Playful", flow: "Flow", type: "Typewriter", collage: "Collage" })
+    readonly property bool gap: synced && index >= 0 && lines[index] !== undefined && lines[index].text === ""
+    // How long the current line lasts (for sweeps and typing speed).
+    readonly property real lineMs: {
+        if (index < 0 || index + 1 >= lines.length) return 3000
+        return Math.max(600, lines[index + 1].t - lines[index].t)
+    }
+
     function knob(kind, dir) {
-        if (kind === "turn") {
-            chaos = Math.max(0, Math.min(1.5, chaos + dir * 0.1))
-            ori.run("ui.toast", { text: chaos < 0.3 ? "Calm" : chaos < 0.9 ? "Playful" : chaos < 1.25 ? "Very playful" : "Wild" })
-        } else if (kind === "press") {
-            index = -2   // replay current line with fresh dice
-        }
+        if (kind === "turn") ori.run("ui.lyrics_style", { name: dir > 0 ? "next" : "previous" })
+        else if (kind === "press") ori.run("ui.lyrics_artwork", {})
     }
 
     function positionMs() {
         var base = np.progress_ms || 0
         if (np.playing && np.stamp) base += Date.now() - np.stamp * 1000
-        return base + 250   // show the line a beat early, it feels on time
+        return base + 250   // a beat early feels on time
     }
     function lineAt(ms) {
         var lo = 0, hi = lines.length - 1, ans = -1
@@ -37,37 +44,61 @@ Item {
         }
         return ans
     }
-    function show(text) {
-        if (current) current.leave()
-        current = null
-        if (text && text.length) {
-            current = lineComponent.createObject(stage, { text: text, chaos: page.chaos, lineSeconds: page.lineSeconds })
-        }
-    }
 
-    onLinesChanged: { index = -2; show("") }
-    onActiveChanged: if (active) index = -2
+    onLinesChanged: { index = -1; if (styleLoader.item) styleLoader.item.reset() }
+    onActiveChanged: if (active && styleLoader.item) { styleLoader.item.reset(); index = -1 }
 
     Timer {
         interval: 60; repeat: true
         running: page.active && page.synced
         onTriggered: {
             var i = page.lineAt(page.positionMs())
-            if (i !== page.index) {
-                page.index = i
-                page.show(i >= 0 ? page.lines[i].text : "")
-            }
+            if (i !== page.index) page.index = i
         }
     }
 
-    Component { id: lineComponent; LyricLine {} }
-    Item { id: stage; anchors.fill: parent; anchors.bottomMargin: 60 }
+    // ---------- optional album-art backdrop ----------
+    Image {
+        id: art
+        anchors.fill: parent
+        source: ori.lyricsArtwork ? (np.artwork || "") : ""
+        fillMode: Image.PreserveAspectCrop
+        sourceSize: Qt.size(200, 200)
+        visible: false
+    }
+    MultiEffect {
+        anchors.fill: parent
+        source: art
+        visible: ori.lyricsArtwork && art.status === Image.Ready
+        blurEnabled: true; blur: 1.0; blurMax: 64
+        saturation: 0.3
+        opacity: Theme.dark ? 0.45 : 0.35
+    }
 
-    // Instrumental gap: three breathing dots.
+    // ---------- the style ----------
+    Loader {
+        id: styleLoader
+        anchors.fill: parent
+        anchors.bottomMargin: 60
+        source: ({ playful: "LyricsPlayful.qml", flow: "LyricsFlow.qml", type: "LyricsType.qml", collage: "LyricsCollage.qml" })[ori.lyricsStyle] || "LyricsPlayful.qml"
+        visible: page.synced
+        onLoaded: { item.page = page; item.reset() }
+        opacity: status === Loader.Ready ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 300 } }
+    }
+    Connections {
+        target: ori
+        function onLyricsStyleChanged() {
+            styleBadge.show()
+        }
+    }
+
+    // Instrumental gap: three breathing dots (the flow style shows its own).
     Row {
         anchors.centerIn: parent
         spacing: 26
-        visible: page.gap || (page.synced && page.index < 0 && np.title)
+        visible: page.synced && ori.lyricsStyle !== "flow" && ori.lyricsStyle !== "collage"
+                 && (page.gap || (page.index < 0 && !!np.title))
         Repeater {
             model: 3
             Rectangle {
@@ -85,7 +116,7 @@ Item {
         }
     }
 
-    // No synced lyrics: song title floats gently instead.
+    // No synced lyrics: the title floats gently instead.
     Column {
         anchors.centerIn: parent
         spacing: 18
@@ -138,10 +169,53 @@ Item {
         }
     }
 
-    // Tap: play/pause. Long press: back to Now Playing.
+    // Style name, shown briefly when it changes.
+    Item {
+        id: styleBadge
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: shown ? 28 : 8
+        width: badgeText.implicitWidth + 60; height: 58
+        property bool shown: false
+        opacity: shown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 220 } }
+        Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutBack } }
+        function show() { shown = true; badgeTimer.restart() }
+        Timer { id: badgeTimer; interval: 1600; onTriggered: styleBadge.shown = false }
+        Glass { anchors.fill: parent; radius: height / 2 }
+        Row {
+            anchors.centerIn: parent
+            spacing: 10
+            Repeater {
+                model: ["playful", "flow", "type", "collage"]
+                Rectangle {
+                    required property string modelData
+                    width: 9; height: 9; radius: 4.5
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: ori.lyricsStyle === modelData ? Theme.ink : Theme.track
+                }
+            }
+            Text {
+                id: badgeText
+                text: page.styleNames[ori.lyricsStyle] || ""
+                font.family: Theme.uiFont; font.pixelSize: 20; font.weight: Font.Bold; color: Theme.ink
+                leftPadding: 6
+            }
+        }
+    }
+
+    // Tap: play/pause. Swipe up/down: style. Long press: back to Now Playing.
     MouseArea {
         anchors.fill: parent; z: -1
-        onClicked: ori.run("music.play_pause", {})
+        property real startY
+        property bool swiped: false
+        onPressed: function(m) { startY = m.y; swiped = false }
+        onReleased: function(m) {
+            if (Math.abs(m.y - startY) > 100) {
+                swiped = true
+                ori.run("ui.lyrics_style", { name: m.y < startY ? "next" : "previous" })
+            }
+        }
+        onClicked: if (!swiped) ori.run("music.play_pause", {})
         onPressAndHold: ori.go("music")
     }
 }

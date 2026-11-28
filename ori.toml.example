@@ -17,6 +17,8 @@ red = true              # StandBy-style red clock at night
 wake_seconds = 20       # a tap brightens it for this long
 
 [lyrics]
+style = "playful"       # playful, flow, type, collage (swiping on the page also changes and remembers it)
+artwork = false         # blurred album art behind the lyrics
 line_seconds = 3.2
 chaos = 1.0             # 0 = calm, 1 = playful, 1.5 = wild (knob 2 on the lyrics page)
 

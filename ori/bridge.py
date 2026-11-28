@@ -63,6 +63,10 @@ class Bridge(QObject):
     voice = _prop("QVariantMap", "_voice", voiceChanged)
     knobsChanged = Signal()
     knobs = _prop(bool, "_knobs", knobsChanged)
+    lyricsStyleChanged = Signal()
+    lyricsStyle = _prop(str, "_lyricsStyle", lyricsStyleChanged)
+    lyricsArtworkChanged = Signal()
+    lyricsArtwork = _prop(bool, "_lyricsArtwork", lyricsArtworkChanged)
     lyricsTuningChanged = Signal()
     lyricsTuning = _prop("QVariantMap", "_lyricsTuning", lyricsTuningChanged)
 
@@ -115,6 +119,9 @@ class Bridge(QObject):
         self._voice = {"state": "idle"}
         self._knobs = False
         self._lyricsTuning = dict(cfg.get("lyrics", {}))
+        self._lyricsStyle = cfg.get("lyrics", {}).get("style", "playful")
+        self._lyricsArtwork = bool(cfg.get("lyrics", {}).get("artwork", False))
+        self._restore_ui_state()
         self._clockWeight = float(d.get("clock_weight", 8))
         self._clockSize = float(d.get("clock_size", 420))
         self._clockFont = str(d.get("clock_font", "Fredoka"))
@@ -132,10 +139,36 @@ class Bridge(QObject):
         self._update_dark()
 
     # ---------- generic setter ----------
+    # Choices made on the screen are remembered across restarts.
+    REMEMBER = ("palette", "themeMode", "lyricsStyle", "lyricsArtwork")
+
     def set(self, name, value):
         if getattr(self, "_" + name) != value:
             setattr(self, "_" + name, value)
             getattr(self, name + "Changed").emit()
+            if name in self.REMEMBER:
+                self._save_ui_state()
+
+    def _state_file(self):
+        from .core.config import STATE_DIR
+        return STATE_DIR / "ui.json"
+
+    def _restore_ui_state(self):
+        import json
+        try:
+            saved = json.loads(self._state_file().read_text())
+        except (OSError, ValueError):
+            return
+        for name in self.REMEMBER:
+            if name in saved and type(saved[name]) is type(getattr(self, "_" + name)):
+                setattr(self, "_" + name, saved[name])
+
+    def _save_ui_state(self):
+        import json
+        try:
+            self._state_file().write_text(json.dumps({n: getattr(self, "_" + n) for n in self.REMEMBER}))
+        except OSError:
+            pass
 
     # ---------- run on UI thread (used by the socket server) ----------
     def call_in_ui(self, fn, timeout=10):

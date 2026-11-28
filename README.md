@@ -55,7 +55,13 @@ There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**.
 
 - **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change. Under `[display]` you can set `clock_font` (`"Fredoka"` for bubbly, `"Nunito"` for narrower), `clock_size` (default 420) and `clock_weight` (extra thickness, default 8).
 - **Music** shows the album art, a scrubber, the playback controls and volume.
-- **Lyrics** shows one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word. Tap to play or pause, and long-press to go back to Music.
+- **Lyrics** has four styles. Swipe up or down (or turn knob 2) to switch, and Ori remembers your pick:
+  - **Playful**: one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word.
+  - **Flow**: the whole song scrolls, with the current line big and a colour sweep timed to it.
+  - **Typewriter**: each line is typed out letter by letter, with the previous line above it.
+  - **Collage**: lines land around the screen in different sizes, tilts and typefaces, building up like a poster.
+
+  Press knob 2 to put a blurred album-art backdrop behind the lyrics. Tap to play or pause, and long-press to go back to Music. Voice: "collage lyrics", "change the lyrics style".
 - **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.
 - **Calendar** shows a full month with coloured dots for each day's events. Tap a day to list its events, and swipe up or down on the grid (or use the arrows) to change month.
 - **Today** shows the next three days of your calendar on the left and alarms and timers on the right. Tap **+** to add an alarm, or tap an existing alarm to edit it.
@@ -69,7 +75,7 @@ By default, dark mode turns on from 19:00 to 07:00. You can change these times o
 | Knob | Turn | Press | Hold |
 |---|---|---|---|
 | 1 | next / previous page | go to Clock | — |
-| 2 | page control: palette · seek · lyric playfulness · light brightness · month · scroll agenda | page action: light/dark · next song · replay line · all lights on/off · back to today · refresh calendar | — |
+| 2 | page control: palette · seek · lyric style · light brightness · month · scroll agenda | page action: light/dark · next song · album-art backdrop · all lights on/off · back to today · refresh calendar | — |
 | 3 | volume | play / pause | talk to Ori |
 | 1 + 2 | | | 3 s: power menu |
 

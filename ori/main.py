@@ -188,6 +188,18 @@ def main():
     r("ui.theme", lambda mode="toggle": bridge.set_theme(mode))
     r("ui.night", lambda mode="toggle": bridge.set_night(mode))
     r("ui.palette", lambda name: bridge.set("palette", name))
+    styles = ["playful", "flow", "type", "collage"]
+
+    def lyrics_style(name="next"):
+        if name in ("next", "previous"):
+            i = styles.index(bridge._lyricsStyle) if bridge._lyricsStyle in styles else 0
+            name = styles[(i + (1 if name == "next" else -1)) % len(styles)]
+        if name not in styles:
+            return f"I don't know a {name} style."
+        bridge.set("lyricsStyle", name)
+        return ""
+    r("ui.lyrics_style", lyrics_style)
+    r("ui.lyrics_artwork", lambda on=None: bridge.set("lyricsArtwork", (not bridge._lyricsArtwork) if on is None else bool(on)))
     r("ui.toast", lambda text: bridge.toast.emit(text))
     def system(action):
         cmdline = {"restart": ["systemctl", "--user", "restart", "ori-ui.service"],
