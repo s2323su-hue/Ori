@@ -109,7 +109,7 @@ class Bridge(QObject):
         self._voice = {"state": "idle"}
         self._knobs = False
         self._lyricsTuning = dict(cfg.get("lyrics", {}))
-        self._clockWeight = float(d.get("clock_weight", 16))
+        self._clockWeight = float(d.get("clock_weight", 8))
         self._clockSize = float(d.get("clock_size", 420))
         self._clockFont = str(d.get("clock_font", "Fredoka"))
         self._ui_thread = threading.current_thread()

@@ -53,7 +53,7 @@ If you reset your Google or Spotify secrets, sign in again with `ori-google-sign
 
 There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**. Tap the dock or swipe left and right to move between them.
 
-- **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change. Under `[display]` you can set `clock_font` (`"Fredoka"` for bubbly, `"Nunito"` for narrower), `clock_size` (default 420) and `clock_weight` (extra thickness, default 16).
+- **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change. Under `[display]` you can set `clock_font` (`"Fredoka"` for bubbly, `"Nunito"` for narrower), `clock_size` (default 420) and `clock_weight` (extra thickness, default 8).
 - **Music** shows the album art, a scrubber, the playback controls and volume.
 - **Lyrics** shows one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word. Tap to play or pause, and long-press to go back to Music.
 - **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.

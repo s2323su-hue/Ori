@@ -36,7 +36,7 @@ DEFAULTS = {
         "palette": "blue",        # blue | coral | mint | lilac
         "clock_font": "Fredoka",  # "Fredoka" (bubbly) or "Nunito" (rounded, narrower)
         "clock_size": 420,        # digit height in px
-        "clock_weight": 16,       # extra digit thickness in px (0 = the plain font)
+        "clock_weight": 8,        # extra digit thickness in px (0 = the plain font)
         "start_page": "clock",
     },
     "spotify": {
