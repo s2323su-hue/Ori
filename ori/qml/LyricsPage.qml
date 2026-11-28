@@ -4,7 +4,6 @@ import "."
 
 // Lyrics. This page does the timing; the look comes from one of the styles:
 //   playful  - one line at a time, every line rolls its own animation (MorningBlues-ish)
-//   flow     - the whole song scrolls, current line big with a karaoke sweep
 //   type     - a big line typed out letter by letter
 //   collage  - lines pile up around the screen like a poster
 // Swipe up/down or turn knob 2 to change style. Press knob 2 for the album-art backdrop.
@@ -18,7 +17,7 @@ Item {
     property real chaos: ori.lyricsTuning.chaos !== undefined ? ori.lyricsTuning.chaos : 1.0
     property real lineSeconds: ori.lyricsTuning.line_seconds || 3.2
 
-    readonly property var styleNames: ({ playful: "Playful", flow: "Flow", type: "Typewriter", collage: "Collage" })
+    readonly property var styleNames: ({ playful: "Playful", type: "Typewriter", collage: "Collage" })
     readonly property bool gap: synced && index >= 0 && lines[index] !== undefined && lines[index].text === ""
     // How long the current line lasts (for sweeps and typing speed).
     readonly property real lineMs: {
@@ -80,7 +79,7 @@ Item {
         id: styleLoader
         anchors.fill: parent
         anchors.bottomMargin: 60
-        source: ({ playful: "LyricsPlayful.qml", flow: "LyricsFlow.qml", type: "LyricsType.qml", collage: "LyricsCollage.qml" })[ori.lyricsStyle] || "LyricsPlayful.qml"
+        source: ({ playful: "LyricsPlayful.qml", type: "LyricsType.qml", collage: "LyricsCollage.qml" })[ori.lyricsStyle] || "LyricsPlayful.qml"
         visible: page.synced
         onLoaded: { item.page = page; item.reset() }
         opacity: status === Loader.Ready ? 1 : 0
@@ -93,11 +92,11 @@ Item {
         }
     }
 
-    // Instrumental gap: three breathing dots (the flow style shows its own).
+    // Instrumental gap: three breathing dots.
     Row {
         anchors.centerIn: parent
         spacing: 26
-        visible: page.synced && ori.lyricsStyle !== "flow" && ori.lyricsStyle !== "collage"
+        visible: page.synced && ori.lyricsStyle !== "collage"
                  && (page.gap || (page.index < 0 && !!np.title))
         Repeater {
             model: 3
@@ -186,7 +185,7 @@ Item {
             anchors.centerIn: parent
             spacing: 10
             Repeater {
-                model: ["playful", "flow", "type", "collage"]
+                model: ["playful", "type", "collage"]
                 Rectangle {
                     required property string modelData
                     width: 9; height: 9; radius: 4.5

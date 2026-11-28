@@ -1,103 +1,152 @@
 import QtQuick
 import "."
 
-// Style "collage": each line lands somewhere new, in its own size, tilt and type,
-// and the song builds up like a poster. Older lines fade back and drift away.
+// Style "collage": chunky 3D letters. Each line flips in at one of four tidy spots
+// (alternating left and right), extruded like a sticker block and turned slightly
+// in perspective. Older lines sink back into the distance; at most four on screen.
 Item {
     id: collage
     property var page: null
     readonly property int index: page ? page.index : -1
     property var pieces: []
-    property var recentCells: []
-    readonly property int maxPieces: 6
+    property int slot: 0
+    readonly property int maxPieces: 4
+    // Four spots, as fractions of the screen; the layout zig-zags so it never piles up.
+    readonly property var slots: [
+        { x: 0.07, y: 0.08, side: -1 },
+        { x: 0.50, y: 0.30, side: 1 },
+        { x: 0.10, y: 0.52, side: -1 },
+        { x: 0.46, y: 0.70, side: 1 }
+    ]
 
     function reset() {
         for (var i = 0; i < pieces.length; i++) pieces[i].leave()
         pieces = []
-        recentCells = []
+        slot = 0
     }
     onIndexChanged: {
         if (!page || index < 0) return
         var text = page.lines[index] ? page.lines[index].text : ""
         if (!text.length) return
-        // Older pieces step back.
         var keep = []
         for (var i = 0; i < pieces.length; i++) {
             var age = pieces.length - i
             if (age >= maxPieces) pieces[i].leave()
             else { pieces[i].age = age; keep.push(pieces[i]) }
         }
-        // Pick one of nine cells not used recently.
-        var cell, tries = 0
-        do { cell = Math.floor(Math.random() * 9); tries++ } while (recentCells.indexOf(cell) >= 0 && tries < 20)
-        recentCells = recentCells.concat([cell]).slice(-4)
-        var p = pieceComponent.createObject(collage, { text: text, cell: cell, chaos: page.chaos })
-        keep.push(p)
+        var s = slots[slot % slots.length]
+        slot++
+        keep.push(pieceComponent.createObject(collage, {
+            text: text, spot: s, colorIdx: index % 5, chaos: page.chaos
+        }))
         pieces = keep
     }
 
     Component {
         id: pieceComponent
-        Text {
+        Item {
             id: piece
-            property int cell: 4
-            property int age: 0
+            property string text: ""
+            property var spot: ({ x: 0.1, y: 0.1, side: -1 })
+            property int colorIdx: 0
             property real chaos: 1
-            // Dice rolled once when the piece is made (these have no dependencies).
-            readonly property real r1: Math.random()
-            readonly property real r2: Math.random()
-            readonly property real r3: Math.random()
-            readonly property real r4: Math.random()
-            readonly property int accentIdx: Math.floor(Math.random() * 5)
-            readonly property bool useAccent: Math.random() < 0.35
-            readonly property bool serif: Math.random() < 0.3
-            readonly property real tilt: (Math.random() * 16 - 8)
-            readonly property real size: {
+            property int age: 0
+
+            readonly property real jx: (Math.random() - 0.5) * 40
+            readonly property real jy: (Math.random() - 0.5) * 30
+            readonly property real tilt: (Math.random() * 5 - 2.5) * chaos
+            readonly property real fontSize: {
                 var n = text.length
-                var base = n <= 14 ? 96 : n <= 26 ? 76 : n <= 40 ? 60 : 48
-                return base * (0.85 + r3 * 0.35)
+                return n <= 14 ? 92 : n <= 26 ? 76 : n <= 40 ? 62 : 52
             }
-            width: Math.min(implicitWidth, collage.width * 0.55)
-            wrapMode: Text.WordWrap
-            font.family: serif ? Theme.serifFont : Theme.uiFont
-            font.italic: serif
-            font.weight: serif ? Font.Normal : Font.Black
-            font.pixelSize: size
-            font.letterSpacing: serif ? 0 : -1.5
-            lineHeight: 0.92
-            color: age === 0 ? (useAccent ? Theme.lyricAccents[accentIdx % Theme.lyricAccents.length] : Theme.ink) : Theme.muted
-            Behavior on color { ColorAnimation { duration: 800 } }
+            readonly property color face: Theme.lyricAccents[colorIdx % Theme.lyricAccents.length]
+            readonly property int depth: Math.round(fontSize * 0.13)
 
-            // Place in the chosen cell with some jitter, kept on screen.
-            x: Math.max(30, Math.min(collage.width - width - 30, (cell % 3) * collage.width / 3 + (r1 - 0.3) * collage.width / 6))
-            y: Math.max(20, Math.min(collage.height - height - 20, Math.floor(cell / 3) * collage.height / 3 + (r2 - 0.3) * collage.height / 8))
-            rotation: tilt * chaos
+            width: front.width + depth
+            height: front.height + depth
+            x: Math.max(24, Math.min(collage.width - width - 24, spot.x * collage.width + jx))
+            y: Math.max(16, Math.min(collage.height - height - 16, spot.y * collage.height + jy))
             z: 100 - age
+            rotation: tilt
 
+            // 3D: a little perspective turn toward the middle of the screen.
+            transform: [
+                Rotation {
+                    id: turnY
+                    axis { x: 0; y: 1; z: 0 }
+                    angle: -piece.spot.side * 14 * piece.chaos
+                    origin.x: piece.width / 2; origin.y: piece.height / 2
+                },
+                Rotation {
+                    id: flipX
+                    axis { x: 1; y: 0; z: 0 }
+                    angle: 8
+                    origin.x: piece.width / 2; origin.y: piece.height
+                }
+            ]
+
+            // The extruded block: copies stepping down-right, darker toward the back,
+            // flattened into one layer so it stays cheap to draw.
+            Item {
+                id: block
+                anchors.fill: parent
+                layer.enabled: true
+                layer.smooth: true
+                Repeater {
+                    model: piece.depth
+                    Text {
+                        required property int index
+                        x: piece.depth - index; y: piece.depth - index
+                        width: front.width
+                        text: piece.text
+                        wrapMode: Text.WordWrap
+                        font: front.font
+                        lineHeight: 0.92
+                        color: Qt.darker(piece.face, 1.25 + (piece.depth - index) / piece.depth * 0.9)
+                    }
+                }
+                Text {
+                    id: front
+                    x: 0; y: 0
+                    width: Math.min(implicitWidth, collage.width * 0.5)
+                    text: piece.text
+                    wrapMode: Text.WordWrap
+                    font.family: Theme.uiFont
+                    font.pixelSize: piece.fontSize
+                    font.weight: Font.Black
+                    font.letterSpacing: -piece.fontSize * 0.03
+                    lineHeight: 0.92
+                    color: piece.face
+                }
+            }
+
+            // Ageing: older lines sink back.
             opacity: 0
-            scale: 0.6
-            readonly property real restOpacity: age === 0 ? 1 : Math.max(0.12, 0.55 - age * 0.09)
-            readonly property real restScale: age === 0 ? 1 : Math.max(0.7, 0.94 - age * 0.04)
-            onAgeChanged: { settle.restart() }
+            scale: 0.8
+            readonly property real restOpacity: age === 0 ? 1 : Math.max(0.15, 0.6 - age * 0.15)
+            readonly property real restScale: age === 0 ? 1 : Math.max(0.72, 0.92 - age * 0.06)
+            onAgeChanged: settle.restart()
             Component.onCompleted: enter.start()
 
             ParallelAnimation {
                 id: enter
-                NumberAnimation { target: piece; property: "opacity"; to: 1; duration: 350 }
-                NumberAnimation { target: piece; property: "scale"; to: 1; duration: 650; easing.type: Easing.OutBack; easing.overshoot: 2.0 }
-                NumberAnimation { target: piece; property: "rotation"; from: piece.tilt * piece.chaos + (piece.r4 < 0.5 ? -14 : 14); to: piece.tilt * piece.chaos; duration: 650; easing.type: Easing.OutBack }
+                NumberAnimation { target: piece; property: "opacity"; to: 1; duration: 300 }
+                NumberAnimation { target: piece; property: "scale"; to: 1; duration: 700; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
+                NumberAnimation { target: flipX; property: "angle"; from: -80; to: 8; duration: 750; easing.type: Easing.OutBack; easing.overshoot: 1.3 }
             }
             ParallelAnimation {
                 id: settle
                 NumberAnimation { target: piece; property: "opacity"; to: piece.restOpacity; duration: 700 }
                 NumberAnimation { target: piece; property: "scale"; to: piece.restScale; duration: 700; easing.type: Easing.OutCubic }
+                NumberAnimation { target: flipX; property: "angle"; to: 8 + piece.age * 6; duration: 700; easing.type: Easing.OutCubic }
             }
-            function leave() { settle.stop(); enter.stop(); out.start() }
+            function leave() { enter.stop(); settle.stop(); out.start() }
             SequentialAnimation {
                 id: out
                 ParallelAnimation {
-                    NumberAnimation { target: piece; property: "opacity"; to: 0; duration: 600 }
-                    NumberAnimation { target: piece; property: "y"; to: piece.y - 60; duration: 600; easing.type: Easing.InCubic }
+                    NumberAnimation { target: piece; property: "opacity"; to: 0; duration: 550 }
+                    NumberAnimation { target: piece; property: "scale"; to: 0.6; duration: 550; easing.type: Easing.InCubic }
+                    NumberAnimation { target: flipX; property: "angle"; to: 60; duration: 550; easing.type: Easing.InCubic }
                 }
                 ScriptAction { script: piece.destroy() }
             }

@@ -40,6 +40,7 @@ QtObject {
     readonly property string clockFont: ori.clockFont
     readonly property string uiFont: "Inter"
     readonly property string serifFont: "Instrument Serif"
+    readonly property string typeFont: "Arimo"          // plain Helvetica/Arial-style, for the Typewriter lyrics
 
     readonly property int radius: 28
     readonly property int fast: 180

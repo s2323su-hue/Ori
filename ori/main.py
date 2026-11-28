@@ -188,7 +188,7 @@ def main():
     r("ui.theme", lambda mode="toggle": bridge.set_theme(mode))
     r("ui.night", lambda mode="toggle": bridge.set_night(mode))
     r("ui.palette", lambda name: bridge.set("palette", name))
-    styles = ["playful", "flow", "type", "collage"]
+    styles = ["playful", "type", "collage"]
 
     def lyrics_style(name="next"):
         if name in ("next", "previous"):

@@ -197,7 +197,7 @@ def _(m, t):
     page = PAGES.get(m.group(3))
     return ("ui.page", {"page": page}) if page else None
 
-@rule(r"(playful|flow|typewriter|type|collage) (lyrics|style|mode)|(change|switch|next) (the )?lyrics? style")
+@rule(r"(playful|typewriter|type|collage) (lyrics|style|mode)|(change|switch|next) (the )?lyrics? style")
 def _(m, t):
     name = {"typewriter": "type"}.get(m.group(1), m.group(1)) if m.group(1) else "next"
     return "ui.lyrics_style", {"name": name}

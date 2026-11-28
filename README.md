@@ -55,11 +55,10 @@ There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**.
 
 - **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change. Under `[display]` you can set `clock_font` (`"Fredoka"` for bubbly, `"Nunito"` for narrower), `clock_size` (default 420) and `clock_weight` (extra thickness, default 8).
 - **Music** shows the album art, a scrubber, the playback controls and volume.
-- **Lyrics** has four styles. Swipe up or down (or turn knob 2) to switch, and Ori remembers your pick:
+- **Lyrics** has three styles. Swipe up or down (or turn knob 2) to switch, and Ori remembers your pick:
   - **Playful**: one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word.
-  - **Flow**: the whole song scrolls, with the current line big and a colour sweep timed to it.
-  - **Typewriter**: each line is typed out letter by letter, with the previous line above it.
-  - **Collage**: lines land around the screen in different sizes, tilts and typefaces, building up like a poster.
+  - **Typewriter**: one line at a time, typed out letter by letter in a clean plain typeface.
+  - **Collage**: chunky 3D letters flip in around the screen; older lines sink back into the distance.
 
   Press knob 2 to put a blurred album-art backdrop behind the lyrics. Tap to play or pause, and long-press to go back to Music. Voice: "collage lyrics", "change the lyrics style".
 - **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.
