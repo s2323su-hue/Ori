@@ -43,25 +43,25 @@ Item {
 
     // The digits. Size, thickness and font come from ori.toml ([display] clock_size,
     // clock_weight, clock_font) so they can be tuned without touching code.
-    readonly property real S: ori.clockSize
+    readonly property real sz: ori.clockSize
     Row {
         id: digits
         anchors.centerIn: parent
         anchors.verticalCenterOffset: -10
-        spacing: -page.S * 0.12 - ori.clockWeight
+        spacing: -page.sz * 0.12 - ori.clockWeight
 
         Digit { value: page.hh[0]; tint: Theme.digits[0]; z: 1; phase: 0 }
         Digit { value: page.hh[1]; tint: Theme.digits[1]; z: 2; phase: 900 }
         Item {
-            width: page.S * 0.34; height: 10; z: 5
+            width: page.sz * 0.34; height: 10; z: 5
             anchors.verticalCenter: parent.verticalCenter
             Column {
                 anchors.centerIn: parent
-                spacing: page.S * 0.18
+                spacing: page.sz * 0.18
                 Repeater {
                     model: 2
                     Rectangle {
-                        width: page.S * 0.15; height: width; radius: width / 2
+                        width: page.sz * 0.15; height: width; radius: width / 2
                         color: "#ffffff"
                         opacity: Theme.dark ? 0.92 : 1
                         border.width: Theme.dark ? 0 : 1
@@ -107,16 +107,16 @@ Item {
         property string value: "0"
         property color tint: "#1d7fe6"
         property int phase: 0                    // so the digits bob out of step
-        readonly property real S: ori.clockSize
+        readonly property real sz: ori.clockSize
         property real bold: ori.clockWeight      // extra thickness in px
-        width: S * 0.64 + bold
-        height: S * 0.95
+        width: sz * 0.64 + bold
+        height: sz * 0.95
 
         // The glyph is stamped in a small circle of copies and flattened into one
         // layer: fatter, rounder strokes ("bubbly") that keep their soft ends.
         Item {
             id: glyph
-            readonly property real pad: d.S * 0.3
+            readonly property real pad: d.sz * 0.3
             x: -pad; y: -pad
             width: d.width + pad * 2; height: d.height + pad * 2
             opacity: 0.95
@@ -133,7 +133,7 @@ Item {
                     anchors.verticalCenterOffset: index === 0 ? 0 : Math.sin(a) * d.bold
                     text: d.value
                     font.family: Theme.clockFont
-                    font.pixelSize: d.S
+                    font.pixelSize: d.sz
                     font.weight: Theme.clockFont === "Nunito" ? Font.Black : Font.Bold
                     color: d.tint
                     Behavior on color { ColorAnimation { duration: 700 } }
@@ -147,8 +147,8 @@ Item {
             PauseAnimation { duration: d.phase }
             SequentialAnimation {
                 loops: Animation.Infinite
-                NumberAnimation { target: bob; property: "y"; to: -d.S * 0.012; duration: 2600; easing.type: Easing.InOutSine }
-                NumberAnimation { target: bob; property: "y"; to: d.S * 0.012; duration: 2600; easing.type: Easing.InOutSine }
+                NumberAnimation { target: bob; property: "y"; to: -d.sz * 0.012; duration: 2600; easing.type: Easing.InOutSine }
+                NumberAnimation { target: bob; property: "y"; to: d.sz * 0.012; duration: 2600; easing.type: Easing.InOutSine }
             }
         }
 
@@ -159,7 +159,7 @@ Item {
             ParallelAnimation {
                 NumberAnimation { target: glyph; property: "opacity"; from: 0; to: 0.95; duration: 260; easing.type: Easing.OutCubic }
                 NumberAnimation { target: glyph; property: "scale"; from: 0.6; to: 1; duration: 650; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
-                NumberAnimation { target: glyph; property: "y"; from: -glyph.pad - d.S * 0.08; to: -glyph.pad; duration: 650; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
+                NumberAnimation { target: glyph; property: "y"; from: -glyph.pad - d.sz * 0.08; to: -glyph.pad; duration: 650; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
             }
         }
     }
