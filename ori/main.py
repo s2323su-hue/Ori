@@ -186,6 +186,7 @@ def main():
         return ""
     r("ui.page", go)
     r("ui.theme", lambda mode="toggle": bridge.set_theme(mode))
+    r("ui.night", lambda mode="toggle": bridge.set_night(mode))
     r("ui.palette", lambda name: bridge.set("palette", name))
     r("ui.toast", lambda text: bridge.toast.emit(text))
     def system(action):

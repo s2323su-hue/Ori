@@ -39,6 +39,14 @@ DEFAULTS = {
         "clock_weight": 8,        # extra digit thickness in px (0 = the plain font)
         "start_page": "clock",
     },
+    "night": {
+        "enabled": True,
+        "from": "23:00",          # night mode starts
+        "until": "07:00",         # and ends
+        "dim": 0.6,               # how much darker (0 = none, 0.85 = very dark)
+        "red": True,              # StandBy-style red clock at night (easier on the eyes)
+        "wake_seconds": 20,       # a tap brightens the screen for this long
+    },
     "spotify": {
         "env_file": _pick(KEYS_DIR / "spotify.env", LEGACY / ".env"),
         "cache_file": _pick(KEYS_DIR / "spotify_cache", LEGACY / ".spotify_cache"),

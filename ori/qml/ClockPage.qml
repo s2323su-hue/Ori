@@ -62,7 +62,7 @@ Item {
                     model: 2
                     Rectangle {
                         width: page.sz * 0.15; height: width; radius: width / 2
-                        color: "#ffffff"
+                        color: Theme.red ? "#ff453a" : "#ffffff"
                         opacity: Theme.dark ? 0.92 : 1
                         border.width: Theme.dark ? 0 : 1
                         border.color: Qt.rgba(0, 0, 0, 0.05)

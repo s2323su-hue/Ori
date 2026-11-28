@@ -102,4 +102,30 @@ Window {
     VoiceOverlay { anchors.fill: parent }
     AlarmOverlay { anchors.fill: parent }
     PowerMenu { id: power; anchors.fill: parent }
+
+    // ---------- night dimming ----------
+    // The screen has no hardware dimmer, so a black veil sits over everything.
+    // A tap (or knob 1/2) lifts it for a little while; that first tap doesn't press anything.
+    property bool awake: false
+    readonly property bool dimmed: ori.night && !awake && !ori.ringing.kind
+    Timer { id: wakeTimer; interval: (ori.nightSettings.wake_seconds || 20) * 1000; onTriggered: win.awake = false }
+    function wake() { if (ori.night) { awake = true; wakeTimer.restart() } }
+    Connections {
+        target: ori
+        function onKnob(knob, kind, dir) { win.wake() }
+        function onNightChanged() { win.awake = false; if (ori.night) { ori.go("clock"); win.dockVisible = false } }
+    }
+    Rectangle {
+        anchors.fill: parent
+        z: 1000
+        color: "#000000"
+        opacity: win.dimmed ? (ori.nightSettings.dim !== undefined ? ori.nightSettings.dim : 0.6) : 0
+        visible: opacity > 0.001
+        Behavior on opacity { NumberAnimation { duration: 1200; easing.type: Easing.InOutQuad } }
+        MouseArea {
+            anchors.fill: parent
+            enabled: win.dimmed
+            onPressed: win.wake()
+        }
+    }
 }

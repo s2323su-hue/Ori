@@ -79,6 +79,12 @@ class Bridge(QObject):
     clockFontChanged = Signal()
     clockFont = _prop(str, "_clockFont", clockFontChanged)
 
+    nightChanged = Signal()
+    night = _prop(bool, "_night", nightChanged)
+    nightModeChanged = Signal()
+    nightMode = _prop(str, "_nightMode", nightModeChanged)
+    nightSettings = Property("QVariantMap", lambda self: self._nightSettings, constant=True)
+
     _invoke = Signal(object)
 
     def __init__(self, cfg, dispatcher):
@@ -112,6 +118,10 @@ class Bridge(QObject):
         self._clockWeight = float(d.get("clock_weight", 8))
         self._clockSize = float(d.get("clock_size", 420))
         self._clockFont = str(d.get("clock_font", "Fredoka"))
+        self._night = False
+        self._nightMode = "auto"        # "auto" | "on" | "off"
+        self._nightSettings = dict(cfg.get("night", {}))
+        self._backlight = _Backlight()
         self._ui_thread = threading.current_thread()
         self._invoke.connect(self._run_invoke, Qt.QueuedConnection)
 
@@ -146,12 +156,49 @@ class Bridge(QObject):
         return self.call_in_ui(lambda: self.dispatcher.dispatch(name, args))
 
     # ---------- theme ----------
+    @staticmethod
+    def _in_window(start, end):
+        now = dt.datetime.now().strftime("%H:%M")
+        return (now >= start or now < end) if start > end else (start <= now < end)
+
+    def _update_night(self):
+        n = self._nightSettings
+        if self._nightMode == "on":
+            night = True
+        elif self._nightMode == "off":
+            night = False
+        else:
+            night = bool(n.get("enabled", True)) and self._in_window(n.get("from", "23:00"), n.get("until", "07:00"))
+            # Morning/evening switch-over clears a manual choice.
+        if night != self._night:
+            self.set("night", night)
+            self._backlight.set(1.0 - float(n.get("dim", 0.6)) if night else 1.0)
+        return night
+
+    def set_night(self, mode):
+        if mode == "toggle":
+            mode = "off" if self._night else "on"
+        self.set("nightMode", mode)
+        self._update_dark()
+        return ""
+
     def _update_dark(self):
+        if self._nightMode != "auto":
+            # a manual on/off lasts until the next scheduled change
+            n = self._nightSettings
+            scheduled = self._in_window(n.get("from", "23:00"), n.get("until", "07:00"))
+            if getattr(self, "_lastScheduled", None) is not None and scheduled != self._lastScheduled:
+                self.set("nightMode", "auto")
+            self._lastScheduled = scheduled
+        else:
+            n = self._nightSettings
+            self._lastScheduled = self._in_window(n.get("from", "23:00"), n.get("until", "07:00"))
+        if self._update_night():
+            self.set("dark", True)
+            return
         mode = self._themeMode
         if mode == "auto":
-            now = dt.datetime.now().strftime("%H:%M")
-            start, end = self.cfg["display"]["dark_from"], self.cfg["display"]["dark_until"]
-            dark = (now >= start or now < end) if start > end else (start <= now < end)
+            dark = self._in_window(self.cfg["display"]["dark_from"], self.cfg["display"]["dark_until"])
         else:
             dark = mode == "dark"
         self.set("dark", dark)
@@ -174,3 +221,25 @@ class Bridge(QObject):
     @Slot(result=float)
     def now(self):
         return time.time()
+
+
+class _Backlight:
+    """Real backlight control if the screen has one (/sys/class/backlight).
+    Many HDMI screens don't; then Ori dims in software only."""
+
+    def __init__(self):
+        from pathlib import Path
+        self.path = None
+        for dev in sorted(Path("/sys/class/backlight").glob("*")):
+            b, m = dev / "brightness", dev / "max_brightness"
+            if b.exists() and m.exists():
+                self.path, self.max = b, int(m.read_text().strip() or 255)
+                break
+
+    def set(self, level):
+        if self.path is None:
+            return
+        try:
+            self.path.write_text(str(max(1, int(self.max * level))))
+        except OSError:
+            pass   # no permission; software dimming still works

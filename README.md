@@ -60,6 +60,8 @@ There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**.
 - **Calendar** shows a full month with coloured dots for each day's events. Tap a day to list its events, and swipe up or down on the grid (or use the arrows) to change month.
 - **Today** shows the next three days of your calendar on the left and alarms and timers on the right. Tap **+** to add an alarm, or tap an existing alarm to edit it.
 
+**Night mode** (23:00–07:00 by default) goes to the clock, dims the screen and turns it StandBy-red. Tap the screen or touch knob 1 or 2 to brighten it for 20 seconds; that first tap doesn't press anything. Say "good night" / "night mode" or "good morning" to switch it by hand; a manual choice lasts until the next scheduled change. Tune it under `[night]` in `ori.toml` (`from`, `until`, `dim`, `red`, `wake_seconds`). Your screen has no hardware brightness control, so dimming is done in software; if a screen with a backlight is fitted, Ori uses that too.
+
 By default, dark mode turns on from 19:00 to 07:00. You can change these times or force one mode in `ori.toml`.
 
 ## Knobs
@@ -84,7 +86,7 @@ To keep only the commands, set `use_ai_fallback = false` under `[voice]`. To tur
 Some example phrases:
 
 - "pause" · "skip" · "play some lofi" · "what song is this" · "volume 40"
-- "lights off" · "turn on the desk lamp" · "relax scene" · "dark mode"
+- "lights off" · "turn on the desk lamp" · "relax scene" · "dark mode" · "good night"
 - "wake me up at 6:30 on weekdays" · "set a timer for 10 minutes" · "stop the alarm"
 - "what's the weather" · "what's on my calendar"
 

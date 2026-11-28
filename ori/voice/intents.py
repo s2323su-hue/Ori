@@ -127,8 +127,14 @@ def _(m, t): return "volume.mute", {}
 
 # ---------- lights ----------
 # ---------- screen theme (before scenes, so "dark mode" isn't a scene) ----------
-@rule(r"^(switch to |turn on |go |use |enable )?(dark|night|light|day) mode$")
-def _(m, t): return "ui.theme", {"mode": "dark" if m.group(2) in ("dark", "night") else "light"}
+@rule(r"^(switch to |turn on |go |use |enable )?(dark|light|day) mode$")
+def _(m, t): return "ui.theme", {"mode": "dark" if m.group(2) == "dark" else "light"}
+
+@rule(r"night mode|(dim|darken) the (screen|display)|^goodnight|^good night|sleep mode")
+def _(m, t): return "ui.night", {"mode": "off" if re.search(r"\b(off|stop|exit)\b", t) else "on"}
+
+@rule(r"(brighten|wake up) the (screen|display)|^good morning")
+def _(m, t): return "ui.night", {"mode": "off"}
 
 @rule(r"^(turn |switch )?(on |off )?(the |all )?(the )?(lights?|everything)( on| off)?$")
 def _(m, t):
