@@ -192,7 +192,7 @@ def _(m, t): return "weather.now", {}
 def _(m, t): return "calendar.today", {}
 
 # ---------- video apps ----------
-@rule(r"^(open|launch|start|put on|watch)( the)? (youtube|netflix|disney ?plus|disney\+?)( app)?$")
+@rule(r"^(open|launch|start|put on|watch)( the)? (youtube tv|youtube|netflix|disney ?plus|disney\+?)( app)?$")
 def _(m, t): return "app.open", {"name": m.group(3)}
 
 @rule(r"^(close|exit|quit|stop)( the)? (youtube|netflix|disney ?plus|disney|app|video)$")

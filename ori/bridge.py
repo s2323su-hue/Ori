@@ -15,6 +15,10 @@ from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 YOUTUBE_TV_UA = ("Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) "
                  "Chrome/87.0.4280.88 Safari/537.36 WebAppManager")
 
+# YouTube's phone-style site, as Firefox on an Android tablet. Google blocks sign-in
+# from browsers built into apps, but lets this identity through.
+YOUTUBE_MOBILE_UA = "Mozilla/5.0 (Android 14; Tablet; rv:133.0) Gecko/133.0 Firefox/133.0"
+
 # Netflix and Disney+ are happiest when the browser says it's a Chromebook.
 CHROMEOS_UA = ("Mozilla/5.0 (X11; CrOS aarch64 15917.71.0) AppleWebKit/537.36 "
                "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")

@@ -10,7 +10,7 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .bridge import CHROMEOS_UA, YOUTUBE_TV_UA, Bridge
+from .bridge import CHROMEOS_UA, YOUTUBE_MOBILE_UA, YOUTUBE_TV_UA, Bridge
 from .core import config, log as logsetup
 from .core.commands import Dispatcher
 from .core.ipc import IPCClient, IPCServer
@@ -132,7 +132,8 @@ def main():
     bridge.set("volume", volume.level)
 
     def on_app(name, mode, url):
-        ua = cfg["apps"].get(name + "_agent") or (YOUTUBE_TV_UA if name == "youtube" else "") \
+        ua = cfg["apps"].get(name + "_agent") \
+            or {"youtube_tv": YOUTUBE_TV_UA, "youtube": YOUTUBE_MOBILE_UA}.get(name, "") \
             or cfg["apps"].get("user_agent") or CHROMEOS_UA
         bridge.set("webAgent", ua)      # set before the page loads
         bridge.set("appUrl", url)

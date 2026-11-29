@@ -7,7 +7,8 @@ Item {
     id: page
     property int focusIdx: 0
     readonly property var apps: [
-        { id: "youtube", name: "YouTube",  note: "Videos & music",   tint: "#ff3b30", drm: false },
+        { id: "youtube", name: "YouTube",  note: "Scroll like on a phone", tint: "#ff3b30", drm: false },
+        { id: "youtube_tv", name: "YouTube TV", note: "Big screen · QR sign-in", tint: "#ff6b5e", drm: false },
         { id: "netflix", name: "Netflix",  note: "Shows & films",    tint: "#e50914", drm: true },
         { id: "disney",  name: "Disney+",  note: "Disney, Pixar, Marvel", tint: "#1f6feb", drm: true }
     ]
@@ -38,7 +39,7 @@ Item {
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 200
-        spacing: 28
+        spacing: 22
         Repeater {
             model: page.apps
             delegate: Item {
@@ -47,7 +48,7 @@ Item {
                 required property int index
                 readonly property bool focused: page.focusIdx === index
                 readonly property bool blocked: !page.hasBrowser || (modelData.drm && !page.hasDrm)
-                width: 360; height: 400
+                width: 262; height: 380
                 scale: ma.pressed ? 0.96 : (focused ? 1.03 : 1)
                 Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack } }
 
@@ -74,7 +75,8 @@ Item {
                 Text {
                     x: 34; anchors.bottom: parent.bottom; anchors.bottomMargin: 96
                     text: tile.modelData.name
-                    font.family: Theme.uiFont; font.pixelSize: 52; font.weight: Font.Black; color: Theme.ink
+                    font.family: Theme.uiFont; font.pixelSize: 40; font.weight: Font.Black; color: Theme.ink
+                    width: parent.width - 60; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 28
                 }
                 Text {
                     x: 36; anchors.bottom: parent.bottom; anchors.bottomMargin: 56
@@ -93,7 +95,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom; anchors.bottomMargin: 120
         visible: ori.app !== ""
-        text: "Opening " + (ori.app === "disney" ? "Disney+" : ori.app === "netflix" ? "Netflix" : "YouTube") + "…"
+        text: "Opening " + (ori.app === "disney" ? "Disney+" : ori.app === "netflix" ? "Netflix" : ori.app === "youtube_tv" ? "YouTube TV" : "YouTube") + "…"
         font.family: Theme.uiFont; font.pixelSize: 24; font.weight: Font.Bold; color: Theme.muted
     }
 }

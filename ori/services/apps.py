@@ -23,7 +23,8 @@ from ..core.config import DATA_DIR, STATE_DIR
 log = logging.getLogger("apps")
 
 APPS = {
-    "youtube": {"name": "YouTube", "url": "https://www.youtube.com/tv"},
+    "youtube":    {"name": "YouTube",    "url": "https://m.youtube.com/"},       # phone-style, scrolls
+    "youtube_tv": {"name": "YouTube TV", "url": "https://www.youtube.com/tv"},   # TV app, QR sign-in
     "netflix": {"name": "Netflix", "url": "https://www.netflix.com/browse"},
     "disney":  {"name": "Disney+", "url": "https://www.disneyplus.com/home"},
 }
@@ -48,7 +49,9 @@ class AppService(QObject):
         return {"browser": bool(self.browser) or self.builtin_ok, "drm": drm}
 
     def open(self, app):
-        app = app.lower().replace("+", "").replace(" ", "").replace("plus", "")
+        app = app.lower().replace("+", "").replace("plus", "").strip()
+        app = {"youtube tv": "youtube_tv", "youtubetv": "youtube_tv", "disney plus": "disney",
+               "disney ": "disney"}.get(app, app).replace(" ", "")
         if app not in APPS:
             return f"I don't know {app}."
         self.close()

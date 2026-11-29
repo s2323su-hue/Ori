@@ -115,7 +115,7 @@ Item {
     // Netflix and Disney+ are normal touch websites and don't get this.
     // Off by default now: with the LG-TV identity, taps click tiles directly.
     // Turn on with [apps] youtube_touchpad = true if taps stop working.
-    readonly property bool touchRemote: open && ori.app === "youtube" && ori.appsStatus.touchpad === true
+    readonly property bool touchRemote: open && ori.app === "youtube_tv" && ori.appsStatus.touchpad === true
     property bool hintShown: false
     onTouchRemoteChanged: if (touchRemote && !hintShown) { hintShown = true; ori.run("ui.toast", { text: "Swipe to move · tap to select · hold to go back" }) }
 
@@ -192,7 +192,7 @@ Item {
     // (Re)install it whenever YouTube is open; it does nothing if already there.
     Timer {
         interval: 1500; repeat: true; triggeredOnStart: true
-        running: player.open && ori.app === "youtube" && player.view !== null && !player.touchRemote
+        running: player.open && ori.app === "youtube_tv" && player.view !== null && !player.touchRemote
         onTriggered: player.view.runJavaScript(player.swipeScript)
     }
 
@@ -255,7 +255,7 @@ Item {
         id: appBack
         x: back.x + back.width + 12; y: back.y
         width: 118; height: 52
-        visible: player.open && ori.app === "youtube"
+        visible: player.open && ori.app === "youtube_tv"
         opacity: back.opacity
         Rectangle {
             anchors.fill: parent; radius: height / 2
