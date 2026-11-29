@@ -110,6 +110,8 @@ class Bridge(QObject):
     focusCommand = Signal(str)          # "start" | "pause" | "stop" | "break" for the Focus page
     focusChanged = Signal()
     focus = _prop("QVariantMap", "_focus", focusChanged)
+    gardenChanged = Signal()
+    garden = _prop("QVariantMap", "_garden", gardenChanged)   # {"date": "YYYY-MM-DD", "trees": [seed, ...], "minutes": n}
     volumeTouched = Signal()            # show the volume pill
     toast = Signal(str)                 # small message at the top
     powerMenu = Signal()
@@ -157,6 +159,7 @@ class Bridge(QObject):
         self._muted = False
         self._voice = {"state": "idle"}
         self._focus = {}
+        self._garden = {}
         self._app = ""
         self._appMode = ""
         self._appUrl = ""
@@ -188,7 +191,7 @@ class Bridge(QObject):
 
     # ---------- generic setter ----------
     # Choices made on the screen are remembered across restarts.
-    REMEMBER = ("palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop")
+    REMEMBER = ("palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden")
 
     def set(self, name, value):
         if getattr(self, "_" + name) != value:
@@ -362,6 +365,28 @@ class Bridge(QObject):
         key = self._KEYS.get(name)
         if key is not None:
             self._send(key, {"Enter": "\r", "Tab": "\t", "Space": " ", "Backspace": "\b"}.get(name, ""))
+
+    def _today_garden(self):
+        today = dt.date.today().isoformat()
+        g = dict(self._garden or {})
+        if g.get("date") != today:
+            g = {"date": today, "trees": [], "minutes": 0}
+        return g
+
+    @Slot(int, int)
+    def plant_tree(self, seed, minutes):
+        """A focus round finished: add its tree to today's garden."""
+        g = self._today_garden()
+        g["trees"] = list(g.get("trees", [])) + [int(seed)]
+        g["minutes"] = int(g.get("minutes", 0)) + int(minutes)
+        self.set("garden", g)
+
+    @Slot(result="QVariantMap")
+    def today_garden(self):
+        g = self._today_garden()
+        if g != self._garden:
+            self.set("garden", g)
+        return g
 
     @Slot("QVariantMap")
     def set_focus(self, info):

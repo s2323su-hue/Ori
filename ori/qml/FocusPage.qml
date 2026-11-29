@@ -16,7 +16,11 @@ Item {
     property bool running: false
     property real endsAt: 0                 // ms since epoch, while running
     property real leftMs: minutes * 60000   // while paused / stopped
-    property int done: 0                    // focus rounds finished today
+    // focus rounds finished today (kept by Ori, so a restart doesn't lose them)
+    readonly property var todayTrees: (ori.garden && ori.garden.date === Qt.formatDate(new Date(), "yyyy-MM-dd")) ? (ori.garden.trees || []) : []
+    readonly property int done: todayTrees.length
+    property bool showGarden: false
+    Component.onCompleted: ori.today_garden()
     property int inCycle: 0                 // focus rounds since the last long break (0-3)
     readonly property real totalMs: minutes * 60000
     readonly property real progress: 1 - leftMs / Math.max(1, totalMs)
@@ -39,11 +43,13 @@ Item {
         running = false
         ori.run("sound.chime", {})
         if (mode === "focus") {
-            done++; inCycle++
+            ori.plant_tree(treeSeed, minutes)        // this round's tree goes into today's garden
+            inCycle++
             var next = inCycle >= 4 ? "long" : "short"
             if (next === "long") inCycle = 0
             setMode(next)
-            ori.run("ui.toast", { text: next === "long" ? "Great work. Long break!" : "Break time" })
+            ori.run("ui.toast", { text: next === "long" ? "Great work. Look at your garden!" : "Break time" })
+            if (next === "long") showGarden = true    // a full set done: show the garden
             start()                          // breaks start by themselves
         } else {
             setMode("focus")
@@ -79,6 +85,7 @@ Item {
             else if (action === "pause") page.pause()
             else if (action === "stop") page.reset()
             else if (action === "break") { page.setMode("short"); page.start() }
+            else if (action === "garden") page.showGarden = true
         }
     }
 
@@ -154,7 +161,7 @@ Item {
                     TreeView {
                         required property int index
                         width: 52; height: 62
-                        seed: index + 1
+                        seed: page.todayTrees[index] || index + 1
                         progress: 1
                         showGround: false
                     }
@@ -167,9 +174,22 @@ Item {
                 }
             }
         }
+        Pill { text: "Garden"; height: 54; fontSize: 18; visible: page.done > 0; onClicked: page.showGarden = true }
         Text {
             text: page.running ? "" : "Turn knob 2 to change the minutes"
             font.family: Theme.uiFont; font.pixelSize: 17; color: Theme.muted
         }
+    }
+
+    // ---------------- today's garden ----------------
+    GardenView {
+        anchors.fill: parent
+        z: 50
+        visible: opacity > 0
+        opacity: page.showGarden ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 500 } }
+        trees: page.showGarden ? page.todayTrees : []      // re-plant (and pop in) each time it opens
+        minutes: ori.garden.minutes || 0
+        onCloseRequested: page.showGarden = false
     }
 }

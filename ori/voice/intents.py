@@ -186,6 +186,9 @@ def _(m, t): return "focus.start", {}
 @rule(r"(pause|stop|end|cancel)( the| my)? (pomodoro|focus( session| timer)?)")
 def _(m, t): return ("focus.pause" if m.group(1) == "pause" else "focus.stop"), {}
 
+@rule(r"(show|open)( me)?( my| the)? (garden|forest)")
+def _(m, t): return "focus.garden", {}
+
 @rule(r"(take|start)( a)? break")
 def _(m, t): return "focus.break", {}
 

@@ -318,6 +318,7 @@ def main():
     r("focus.pause", lambda: focus("pause"))
     r("focus.stop", lambda: focus("stop"))
     r("focus.break", lambda: focus("break"))
+    r("focus.garden", lambda: (bridge.go("focus"), bridge.focusCommand.emit("garden"), "")[2])
 
     def chime(name="chime"):
         import shutil as _sh

@@ -25,3 +25,4 @@ BrowseView 1.0 BrowseView.qml
 AlarmsPage 1.0 AlarmsPage.qml
 FocusPage 1.0 FocusPage.qml
 TreeView 1.0 TreeView.qml
+GardenView 1.0 GardenView.qml
