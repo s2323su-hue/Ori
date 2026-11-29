@@ -23,7 +23,7 @@ from ..core.config import DATA_DIR, STATE_DIR
 log = logging.getLogger("apps")
 
 APPS = {
-    "youtube": {"name": "YouTube", "url": "https://www.youtube.com/tv"},
+    "youtube": {"name": "YouTube", "url": "https://m.youtube.com/"},
     "netflix": {"name": "Netflix", "url": "https://www.netflix.com/browse"},
     "disney":  {"name": "Disney+", "url": "https://www.disneyplus.com/home"},
 }
@@ -75,9 +75,6 @@ class AppService(QObject):
         ]
         cmd += self.cfg.get("extra_flags", [])    # e.g. ["--disable-gpu"] if the screen stays white
         ua = self.cfg.get(app + "_agent") or self.cfg.get("user_agent")
-        if app == "youtube" and not ua:
-            from ..bridge import YOUTUBE_TV_UA
-            ua = YOUTUBE_TV_UA
         if ua:   # some services are fussy about Linux on ARM
             cmd.append(f"--user-agent={ua}")
         log.info("opening %s", app)

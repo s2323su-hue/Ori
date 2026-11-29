@@ -10,7 +10,7 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .bridge import CHROMEOS_UA, YOUTUBE_TV_UA, Bridge
+from .bridge import CHROMEOS_UA, Bridge
 from .core import config, log as logsetup
 from .core.commands import Dispatcher
 from .core.ipc import IPCClient, IPCServer
@@ -130,8 +130,7 @@ def main():
     bridge.set("volume", volume.level)
 
     def on_app(name, mode, url):
-        ua = cfg["apps"].get(name + "_agent") or (YOUTUBE_TV_UA if name == "youtube" else "") \
-            or cfg["apps"].get("user_agent") or CHROMEOS_UA
+        ua = cfg["apps"].get(name + "_agent") or cfg["apps"].get("user_agent") or CHROMEOS_UA
         bridge.set("webAgent", ua)      # set before the page loads
         bridge.set("appUrl", url)
         bridge.set("appMode", mode)
@@ -147,9 +146,8 @@ def main():
     def on_turn(k, direction):
         if k == 3:
             volume.step(direction * step)
-        elif apps.current and bridge._appMode == "builtin":
-            # In a video app the knobs act like a TV remote: 1 = up/down, 2 = left/right.
-            bridge.press_key(("Down" if direction > 0 else "Up") if k == 1 else ("Right" if direction > 0 else "Left"))
+        elif apps.current:
+            return   # in a video app only knob 3 (volume) and knob 1 press (back) do anything
         else:
             bridge.knob.emit(k, "turn", direction)
 
@@ -157,8 +155,7 @@ def main():
         if k == 1 and apps.current:
             apps.close()          # knob 1 always brings Ori back from a video app
             return
-        if k == 2 and apps.current and bridge._appMode == "builtin":
-            bridge.press_key("Enter")   # select, like OK on a TV remote
+        if apps.current:
             return
         if bridge._ringing:
             alarms.snooze() if k in (1, 2) else alarms.dismiss()

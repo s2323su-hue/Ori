@@ -72,7 +72,9 @@ DEFAULTS = {
         "zoom": 1.0,              # Chromium page zoom for the Watch apps
         "user_agent": "",         # set if a service says the browser isn't supported
         "extra_flags": [],        # extra Chromium flags, e.g. ["--disable-gpu"]
-        "chromium": [],           # apps to open in Chromium instead of inside Ori, e.g. ["netflix"]
+        # Apps opened in full-screen Chromium instead of inside Ori. YouTube is here by
+        # default because Google blocks signing in from built-in browsers.
+        "chromium": ["youtube"],
     },
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3},
     "audio": {"alarm_sound": "", "volume_max": 100},   # up to 150 boosts past 100% (can distort)

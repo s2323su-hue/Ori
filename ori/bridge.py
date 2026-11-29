@@ -7,11 +7,6 @@ from concurrent.futures import Future
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 
-# YouTube's TV version (youtube.com/tv) only opens for TV-like browsers. It signs in
-# with a code on your phone, which avoids Google's "browser may not be secure" block.
-YOUTUBE_TV_UA = ("Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 "
-                 "LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)")
-
 # Netflix and Disney+ are happiest when the browser says it's a Chromebook.
 CHROMEOS_UA = ("Mozilla/5.0 (X11; CrOS aarch64 15917.71.0) AppleWebKit/537.36 "
                "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -284,11 +279,17 @@ class Bridge(QObject):
     def _send(self, key, text=""):
         from PySide6.QtGui import QGuiApplication, QKeyEvent
         from PySide6.QtCore import QCoreApplication, QEvent
-        target = QGuiApplication.focusObject()
-        if target is None:
+        window = QGuiApplication.focusWindow()
+        if window is None:
             return False
-        for kind in (QEvent.KeyPress, QEvent.KeyRelease):
-            QCoreApplication.sendEvent(target, QKeyEvent(kind, key, Qt.NoModifier, text))
+        try:
+            for kind in (QEvent.KeyPress, QEvent.KeyRelease):
+                event = QKeyEvent(kind, int(key), Qt.NoModifier, text)
+                QCoreApplication.sendEvent(window, event)
+        except Exception:
+            import logging
+            logging.getLogger("bridge").exception("key press failed")
+            return False
         return True
 
     @Slot(str)
