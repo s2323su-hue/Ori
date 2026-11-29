@@ -66,7 +66,7 @@ Item {
     Column {
         id: topBlock
         width: line.blockW
-        spacing: 0
+        spacing: 6
         x: line.layout === "corner" ? 64
            : line.layout === "plain" || line.leftAligned ? Math.max(70, (line.width - width) * 0.22)
            : (line.width - width) / 2
@@ -142,19 +142,27 @@ Item {
         readonly property real size: r.host.layout === "plain" ? r.host.plainSize : r.host.sizeFor(row) * r.host.fillScale
         readonly property real stroke: Math.max(3, size * 0.045)
         width: r.host.layout === "plain" ? Math.min(r.host.blockW, glyphs.implicitWidth + stroke * 2) : r.host.blockW
-        height: size * (r.host.layout === "plain" ? 1.0 : 0.92)
+        // Exact height of the letters themselves (capitals have no descenders), plus a
+        // little air, so rows stack tightly and nothing is cut off.
+        FontMetrics { id: rfm; font: glyphs.font }
+        readonly property rect tight: rfm.tightBoundingRect(row.length ? row : "A")
+        readonly property real glyphTop: rfm.ascent + tight.y        // from the Text's top edge to the top of the letters
+        height: tight.height + size * (r.host.layout === "plain" ? 0.16 : 0.08)
         opacity: 0
         transform: Translate { id: shift; y: 34 }
 
+        // Drawn into a layer with room on every side for the outline and shadow.
         Item {
             id: art
-            anchors.fill: parent
+            readonly property real pad: r.stroke * 3 + 4
+            x: -pad; y: -pad
+            width: r.width + pad * 2; height: r.height + pad * 2
             layer.enabled: true
             layer.smooth: true
             // soft drop shadow
             Text {
                 visible: r.host.outlined
-                x: r.stroke * 1.6 + r.offsetX; y: r.stroke * 1.6
+                x: art.pad + r.offsetX + r.stroke * 1.6; y: art.pad - r.glyphTop + r.stroke * 1.6
                 text: r.row; font: glyphs.font; color: Qt.rgba(0, 0, 0, 0.35)
             }
             // thick outline: the word stamped in a ring of dark copies
@@ -163,13 +171,15 @@ Item {
                 Text {
                     required property int index
                     readonly property real a: index * Math.PI * 2 / 12
-                    x: r.offsetX + Math.cos(a) * r.stroke; y: Math.sin(a) * r.stroke
+                    x: art.pad + r.offsetX + Math.cos(a) * r.stroke
+                    y: art.pad - r.glyphTop + Math.sin(a) * r.stroke
                     text: r.row; font: glyphs.font; color: r.host.edge
                 }
             }
             Text {
                 id: glyphs
-                x: r.offsetX
+                x: art.pad + r.offsetX
+                y: art.pad - r.glyphTop
                 text: r.row
                 font.family: Theme.posterFont
                 font.pixelSize: r.size
@@ -190,7 +200,7 @@ Item {
             }
         }
         Connections {
-            target: line
+            target: r.host
             function onExitAll() {
                 enter.stop()
                 outAnim.start()
