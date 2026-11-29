@@ -7,6 +7,11 @@ from concurrent.futures import Future
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 
+# YouTube's TV version (youtube.com/tv) only opens for TV-like browsers. It signs in
+# with a code on your phone, which avoids Google's "browser may not be secure" block.
+YOUTUBE_TV_UA = ("Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 "
+                 "LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)")
+
 # Netflix and Disney+ are happiest when the browser says it's a Chromebook.
 CHROMEOS_UA = ("Mozilla/5.0 (X11; CrOS aarch64 15917.71.0) AppleWebKit/537.36 "
                "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -71,7 +76,8 @@ class Bridge(QObject):
     appMode = _prop(str, "_appMode", appModeChanged)
     appUrlChanged = Signal()
     appUrl = _prop(str, "_appUrl", appUrlChanged)
-    webAgent = Property(str, lambda self: self.cfg["apps"].get("user_agent") or CHROMEOS_UA, constant=True)
+    webAgentChanged = Signal()
+    webAgent = _prop(str, "_webAgent", webAgentChanged)
     appsStatusChanged = Signal()
     appsStatus = _prop("QVariantMap", "_appsStatus", appsStatusChanged)
     voiceChanged = Signal()
@@ -135,6 +141,7 @@ class Bridge(QObject):
         self._app = ""
         self._appMode = ""
         self._appUrl = ""
+        self._webAgent = CHROMEOS_UA
         self._appsStatus = {}
         self._knobs = False
         self._lyricsTuning = dict(cfg.get("lyrics", {}))
@@ -272,7 +279,7 @@ class Bridge(QObject):
 
     # ---------- typing into web pages ----------
     _KEYS = {"Backspace": Qt.Key_Backspace, "Enter": Qt.Key_Return, "Tab": Qt.Key_Tab,
-             "Left": Qt.Key_Left, "Right": Qt.Key_Right, "Escape": Qt.Key_Escape, "Space": Qt.Key_Space}
+             "Left": Qt.Key_Left, "Right": Qt.Key_Right, "Up": Qt.Key_Up, "Down": Qt.Key_Down, "Escape": Qt.Key_Escape, "Space": Qt.Key_Space}
 
     def _send(self, key, text=""):
         from PySide6.QtGui import QGuiApplication, QKeyEvent
