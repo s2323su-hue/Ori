@@ -26,7 +26,8 @@ Item {
 
     Loader {
         id: viewLoader
-        anchors.fill: parent
+        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+        anchors.bottom: keyboard.top
         active: player.open
         sourceComponent: WebEngineView {
             id: view
@@ -45,8 +46,33 @@ Item {
                 if (info.status === 3 && info.errorCode !== 0)      // 3 = load failed
                     ori.run("ui.toast", { text: "Couldn't load the page" })
             }
-            Component.onCompleted: progress.view = view
+            Component.onCompleted: { progress.view = view; player.view = view }
         }
+    }
+
+    // ---------- keyboard ----------
+    property var view: null
+    property bool typing: false          // a text box on the page has focus
+    property bool forceKeyboard: false   // opened with the keyboard button
+    readonly property bool keyboardShown: open && (typing || forceKeyboard)
+    // Ask the page every half second whether a text box is focused.
+    Timer {
+        interval: 500; repeat: true; running: player.open && player.view !== null
+        onTriggered: player.view.runJavaScript(
+            "(function(){var e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;" +
+            "if(!e)return false;var t=e.tagName;if(t==='IFRAME')return 'frame';" +
+            "if(t==='TEXTAREA'||e.isContentEditable)return true;" +
+            "return t==='INPUT'&&!/^(button|submit|checkbox|radio|range|file|image|reset|color)$/i.test(e.type||'');})()",
+            function(r) { if (r !== "frame") player.typing = (r === true) })
+    }
+    onOpenChanged: { typing = false; forceKeyboard = false }
+
+    OriKeyboard {
+        id: keyboard
+        width: parent.width
+        y: player.keyboardShown ? parent.height - height : parent.height
+        Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        onHideRequested: { player.forceKeyboard = false; player.typing = false }
     }
 
     // Thin loading line along the top.
@@ -59,6 +85,23 @@ Item {
         opacity: view && view.loading ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 400 } }
         Behavior on width { NumberAnimation { duration: 200 } }
+    }
+
+    // Keyboard button, top-right, for pages where Ori can't tell a box is focused.
+    Item {
+        anchors.right: parent.right; anchors.rightMargin: 20; y: 18
+        width: 64; height: 52
+        opacity: back.opacity
+        Rectangle {
+            anchors.fill: parent; radius: height / 2
+            color: player.keyboardShown ? "#ffffff" : Qt.rgba(0.08, 0.08, 0.1, 0.72)
+            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
+        }
+        Text { anchors.centerIn: parent; text: "⌨"; font.pixelSize: 26; color: player.keyboardShown ? "#17161c" : "#ffffff" }
+        MouseArea {
+            anchors.fill: parent; anchors.margins: -10
+            onClicked: { player.forceKeyboard = !player.keyboardShown; if (!player.forceKeyboard) player.typing = false; back.lit = true; dimTimer.restart() }
+        }
     }
 
     // Back pill: bright for a few seconds, then fades so it doesn't sit on the video.

@@ -270,6 +270,37 @@ class Bridge(QObject):
     def go(self, page):
         self.set("page", page)
 
+    # ---------- typing into web pages ----------
+    _KEYS = {"Backspace": Qt.Key_Backspace, "Enter": Qt.Key_Return, "Tab": Qt.Key_Tab,
+             "Left": Qt.Key_Left, "Right": Qt.Key_Right, "Escape": Qt.Key_Escape, "Space": Qt.Key_Space}
+
+    def _send(self, key, text=""):
+        from PySide6.QtGui import QGuiApplication, QKeyEvent
+        from PySide6.QtCore import QCoreApplication, QEvent
+        target = QGuiApplication.focusObject()
+        if target is None:
+            return False
+        for kind in (QEvent.KeyPress, QEvent.KeyRelease):
+            QCoreApplication.sendEvent(target, QKeyEvent(kind, key, Qt.NoModifier, text))
+        return True
+
+    @Slot(str)
+    def type_text(self, text):
+        for ch in text:
+            if ch == " ":
+                self._send(Qt.Key_Space, " ")
+            elif ch == "\n":
+                self._send(Qt.Key_Return, "\r")
+            else:
+                code = ord(ch.upper()) if ch.isascii() and ch.isalnum() else 0
+                self._send(code or Qt.Key_unknown, ch)
+
+    @Slot(str)
+    def press_key(self, name):
+        key = self._KEYS.get(name)
+        if key is not None:
+            self._send(key, {"Enter": "\r", "Tab": "\t", "Space": " ", "Backspace": "\b"}.get(name, ""))
+
     @Slot(result=float)
     def now(self):
         return time.time()

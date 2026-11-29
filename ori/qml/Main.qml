@@ -109,8 +109,6 @@ Window {
     // Netflix or Disney+ is open, and comes back when the app closes (knob 1).
     // Built-in player (only loaded if this Qt has a web engine).
     Loader { anchors.fill: parent; z: 40; source: webEngineAvailable ? "WebPlayer.qml" : "" }
-    // On-screen keyboard for signing in, if Qt's virtual keyboard is installed.
-    Loader { id: keyboard; z: 95; width: parent.width; source: keyboardAvailable ? "Keyboard.qml" : "" }
 
     // Chromium mode: Ori steps aside so the browser isn't hidden behind it.
     Timer { id: hideForApp; interval: 1200; onTriggered: if (ori.app !== "" && ori.appMode === "chromium") win.hide() }

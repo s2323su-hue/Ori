@@ -101,11 +101,15 @@ cat > "$BIN/ori-spotify-signin" <<EOF
 #!/usr/bin/env bash
 cd "$ORI" && exec "$ORI/venv/bin/python" -m ori.tools.spotify_signin
 EOF
+cat > "$BIN/ori-type" <<EOF
+#!/usr/bin/env bash
+cd "$ORI" && exec "$ORI/venv/bin/python" -m ori.tools.type "\$@"
+EOF
 cat > "$BIN/ori-logs" <<'EOF'
 #!/usr/bin/env bash
 journalctl --user -u ori-ui -u ori-assistant -f -n 50
 EOF
-chmod +x "$BIN"/ori-switch "$BIN"/ori-google-signin "$BIN"/ori-spotify-signin "$BIN"/ori-logs
+chmod +x "$BIN"/ori-switch "$BIN"/ori-google-signin "$BIN"/ori-spotify-signin "$BIN"/ori-logs "$BIN"/ori-type
 systemctl --user daemon-reload
 
 say "5/5  Quick check"

@@ -50,18 +50,6 @@ def _init_web_engine(log):
         return False
 
 
-def _init_keyboard(log):
-    """Use Qt's on-screen keyboard if it's installed (needed to type on a touch screen)."""
-    import PySide6
-    plugin_dirs = [Path(PySide6.__file__).parent / "Qt" / "plugins" / "platforminputcontexts",
-                   Path("/usr/lib/aarch64-linux-gnu/qt6/plugins/platforminputcontexts")]
-    if any(any(d.glob("*virtualkeyboard*")) for d in plugin_dirs if d.exists()):
-        os.environ.setdefault("QT_IM_MODULE", "qtvirtualkeyboard")
-        return True
-    log.info("Qt virtual keyboard not found; typing needs a real keyboard")
-    return False
-
-
 def main():
     cfg = config.load()
     log = logsetup.setup("ori", cfg["logging"]["debug"])
@@ -69,7 +57,6 @@ def main():
 
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     web_ok = _init_web_engine(log)
-    keyboard_ok = _init_keyboard(log)
     app = QGuiApplication(sys.argv)
     app.setApplicationName("Ori")
     app.setOrganizationName("Softline Studios")
@@ -224,6 +211,8 @@ def main():
 
     r("app.open", lambda name: apps.open(name))
     r("app.close", apps.close)
+    r("web.type", lambda text: bridge.call_in_ui(lambda: bridge.type_text(text)) or "")
+    r("web.key", lambda name: bridge.call_in_ui(lambda: bridge.press_key(name)) or "")
     r("weather.now", weather.describe)
     r("calendar.today", calendar.today_summary)
     r("calendar.refresh", calendar.refresh)
@@ -286,7 +275,6 @@ def main():
     engine.warnings.connect(lambda ws: [log.warning("QML: %s", w.toString()) for w in ws])
     engine.rootContext().setContextProperty("ori", bridge)
     engine.rootContext().setContextProperty("webEngineAvailable", web_ok)
-    engine.rootContext().setContextProperty("keyboardAvailable", keyboard_ok)
     engine.addImportPath(str(HERE / "qml"))
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():
