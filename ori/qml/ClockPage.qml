@@ -47,7 +47,7 @@ Item {
     Row {
         id: digits
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -10
+        anchors.verticalCenterOffset: -48
         spacing: -page.sz * 0.12 - ori.clockWeight
 
         Digit { value: page.hh[0]; tint: Theme.digits[0]; z: 1; phase: 0 }
@@ -104,22 +104,138 @@ Item {
         Digit { value: page.mm[1]; tint: Theme.digits[3]; z: 4; phase: 2500 }
     }
 
-    // Under the clock: next alarm or running timer, very quiet.
-    Text {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom; anchors.bottomMargin: 118
-        property var next: {
-            var best = null
-            for (var i = 0; i < ori.alarms.length; i++) {
-                var a = ori.alarms[i]
-                if (a.enabled && a.next && (!best || a.next < best.next)) best = a
-            }
-            return best
+    // ---------------- widgets under the clock ----------------
+    // Today (a little calendar tile + what's next), the next alarm, and a running
+    // Focus round. Tap one to open its page.
+    readonly property string todayIso: Qt.formatDate(now, "yyyy-MM-dd")
+    readonly property var todays: {
+        var out = [], hm = Qt.formatTime(now, "HH:mm")
+        for (var i = 0; i < ori.events.length; i++) {
+            var e = ori.events[i]
+            if (e.date <= todayIso && todayIso <= (e.end || e.date)) out.push(e)
         }
-        visible: next !== null
-        text: next ? "Alarm " + next.time + (next.label ? " · " + next.label : "") : ""
-        font.family: Theme.uiFont; font.pixelSize: 22; font.weight: Font.DemiBold
-        color: Theme.muted
+        out.sort(function(x, y) { return (x.time || "00:00") < (y.time || "00:00") ? -1 : 1 })
+        return out
+    }
+    readonly property var nextEvent: {
+        var hm = Qt.formatTime(now, "HH:mm")
+        for (var i = 0; i < todays.length; i++)
+            if (!todays[i].time || (todays[i].until || todays[i].time) >= hm) return todays[i]
+        return null
+    }
+    readonly property var nextAlarm: {
+        var best = null
+        for (var i = 0; i < ori.alarms.length; i++) {
+            var a = ori.alarms[i]
+            if (a.enabled && a.next && (!best || a.next < best.next)) best = a
+        }
+        return best
+    }
+    readonly property bool focusOn: ori.focus.running === true
+
+    Row {
+        id: widgets
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 104
+        spacing: 16
+        opacity: 0.96
+
+        // Today
+        Widget {
+            width: Math.max(340, todayText.implicitWidth + 130)
+            onTapped: ori.go("calendar")
+            // mini calendar tile
+            Rectangle {
+                x: 12; anchors.verticalCenter: parent.verticalCenter
+                width: 58; height: 58; radius: 14
+                color: Theme.dark ? "#1f1f24" : "#ffffff"
+                border.width: Theme.dark ? 0 : 1; border.color: Qt.rgba(0, 0, 0, 0.06)
+                Column {
+                    anchors.centerIn: parent
+                    spacing: -4
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(page.now, "ddd").toUpperCase()
+                           font.family: Theme.uiFont; font.pixelSize: 12; font.weight: Font.Black; color: Theme.digits[0] }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(page.now, "d")
+                           font.family: Theme.clockFont; font.pixelSize: 32; font.weight: Font.Bold; color: Theme.ink }
+                }
+            }
+            Column {
+                id: todayText
+                x: 86; anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+                Text {
+                    text: page.nextEvent ? (page.nextEvent.time ? page.nextEvent.time + "  " : "") + page.nextEvent.title
+                          : ori.calendarStatus === "needs_signin" ? "Calendar needs sign-in" : "Nothing else today"
+                    width: Math.min(implicitWidth, 300); elide: Text.ElideRight
+                    font.family: Theme.uiFont; font.pixelSize: 20; font.weight: Font.Bold; color: Theme.ink
+                }
+                Text {
+                    readonly property int more: page.nextEvent ? page.todays.length - page.todays.indexOf(page.nextEvent) - 1 : 0
+                    text: page.nextEvent ? (more > 0 ? "+" + more + " more today" : "Last thing today")
+                          : page.todays.length ? page.todays.length + " done today" : "Free day"
+                    font.family: Theme.uiFont; font.pixelSize: 15; color: Theme.muted
+                }
+            }
+        }
+
+        // Next alarm
+        Widget {
+            visible: page.nextAlarm !== null
+            width: alarmRow.implicitWidth + 40
+            onTapped: ori.go("alarms")
+            Row {
+                id: alarmRow
+                anchors.centerIn: parent
+                spacing: 10
+                Icon { name: "alarm"; width: 26; height: 26; color: Theme.ink; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text { text: page.nextAlarm ? page.nextAlarm.time : ""
+                           font.family: Theme.clockFont; font.pixelSize: 26; font.weight: Font.Bold; color: Theme.ink }
+                    Text { text: page.nextAlarm ? (page.nextAlarm.label || page.nextAlarm.repeat) : ""
+                           font.family: Theme.uiFont; font.pixelSize: 14; color: Theme.muted }
+                }
+            }
+        }
+
+        // Focus round in progress
+        Widget {
+            visible: page.focusOn
+            width: focusRow.implicitWidth + 40
+            onTapped: ori.go("focus")
+            Row {
+                id: focusRow
+                anchors.centerIn: parent
+                spacing: 10
+                Rectangle { width: 14; height: 14; radius: 7; color: Theme.digits[0]; anchors.verticalCenter: parent.verticalCenter
+                    SequentialAnimation on opacity { running: page.focusOn && page.visible; loops: Animation.Infinite
+                        NumberAnimation { to: 0.3; duration: 800 } NumberAnimation { to: 1; duration: 800 } } }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text {
+                        text: {
+                            var ms = Math.max(0, (ori.focus.endsAt || 0) - page.now.getTime())
+                            var sec = Math.ceil(ms / 1000)
+                            return Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2)
+                        }
+                        font.family: Theme.clockFont; font.pixelSize: 26; font.weight: Font.Bold; color: Theme.ink
+                    }
+                    Text { text: ori.focus.name || "Focus"; font.family: Theme.uiFont; font.pixelSize: 14; color: Theme.muted }
+                }
+            }
+        }
+    }
+
+    component Widget: Item {
+        id: w
+        signal tapped()
+        default property alias content: inner.data
+        height: 82
+        scale: wma.pressed ? 0.96 : 1
+        Behavior on scale { NumberAnimation { duration: 140 } }
+        Glass { anchors.fill: parent; radius: 26 }
+        Item { id: inner; anchors.fill: parent }
+        MouseArea { id: wma; anchors.fill: parent; onClicked: w.tapped() }
     }
 
     // Vertical swipe changes the palette; long press flips light/dark.

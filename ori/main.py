@@ -26,7 +26,7 @@ from .services.volume import VolumeService
 from .services.weather import WeatherService
 
 HERE = Path(__file__).resolve().parent
-PAGES = ["clock", "music", "lyrics", "rooms", "watch", "calendar", "today"]
+PAGES = ["clock", "music", "lyrics", "rooms", "watch", "calendar", "alarms", "focus"]
 
 
 def _init_web_engine(log):
@@ -308,6 +308,25 @@ def main():
     r("app.signin", apps.signin)
     r("web.type", lambda text: bridge.call_in_ui(lambda: bridge.type_text(text)) or "")
     r("web.key", lambda name: bridge.call_in_ui(lambda: bridge.press_key(name)) or "")
+    def focus(action):
+        bridge.focusCommand.emit(action)
+        if action in ("start", "break"):
+            bridge.go("focus")
+        return {"start": "Focus time. 25 minutes.", "pause": "Paused.", "stop": "Stopped.",
+                "break": "Taking a break."}.get(action, "")
+    r("focus.start", lambda: focus("start"))
+    r("focus.pause", lambda: focus("pause"))
+    r("focus.stop", lambda: focus("stop"))
+    r("focus.break", lambda: focus("break"))
+
+    def chime(name="chime"):
+        import shutil as _sh
+        path = HERE / "assets" / f"{name}.wav"
+        player = _sh.which("pw-play") or _sh.which("paplay")
+        if player and path.exists():
+            subprocess.Popen([player, str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return ""
+    r("sound.chime", chime)
     r("weather.now", weather.describe)
     r("calendar.today", calendar.today_summary)
     r("calendar.refresh", calendar.refresh)

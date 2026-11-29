@@ -29,7 +29,7 @@ Item {
     function knob(kind, dir) {
         if (kind === "turn") ori.run("ui.lyrics_style", { name: dir > 0 ? "next" : "previous" })
         else if (kind === "press") {
-            if (ori.lyricsStyle === "stage") ori.run("ui.lyrics_backdrop", { name: "next" })
+            if (ori.lyricsStyle === "stage" || ori.lyricsStyle === "collage") ori.run("ui.lyrics_backdrop", { name: "next" })
             else ori.run("ui.lyrics_artwork", {})
         }
     }
@@ -83,9 +83,12 @@ Item {
         id: styleLoader
         anchors.fill: parent
         anchors.bottomMargin: 60
-        source: ({ playful: "LyricsPlayful.qml", type: "LyricsType.qml", stage: "LyricsStage.qml", collage: "LyricsCollage.qml" })[ori.lyricsStyle] || "LyricsStage.qml"
+        source: ({ playful: "LyricsPlayful.qml", type: "LyricsType.qml", stage: "LyricsStage.qml", collage: "LyricsStage.qml" })[ori.lyricsStyle] || "LyricsStage.qml"
         visible: page.synced
-        onLoaded: { item.page = page; item.reset() }
+        onLoaded: {
+            if (item.arrangement !== undefined) item.arrangement = ori.lyricsStyle === "collage" ? "collage" : "poster"
+            item.page = page; item.reset()
+        }
         opacity: status === Loader.Ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 300 } }
     }
@@ -93,6 +96,13 @@ Item {
         target: ori
         function onLyricsStyleChanged() {
             styleBadge.show()
+            // Stage and Collage share one engine, so switching between them just
+            // changes its arrangement.
+            var it = styleLoader.item
+            if (it && it.arrangement !== undefined) {
+                it.arrangement = ori.lyricsStyle === "collage" ? "collage" : "poster"
+                it.reset()
+            }
         }
     }
 
@@ -100,7 +110,7 @@ Item {
     Row {
         anchors.centerIn: parent
         spacing: 26
-        visible: page.synced && ori.lyricsStyle !== "collage"
+        visible: page.synced
                  && (page.gap || (page.index < 0 && !!np.title))
         Repeater {
             model: 3

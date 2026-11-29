@@ -11,7 +11,6 @@ Pill 1.0 Pill.qml
 PowerMenu 1.0 PowerMenu.qml
 RoomsPage 1.0 RoomsPage.qml
 Toast 1.0 Toast.qml
-TodayPage 1.0 TodayPage.qml
 VoiceOverlay 1.0 VoiceOverlay.qml
 VolumePill 1.0 VolumePill.qml
 CalendarPage 1.0 CalendarPage.qml
@@ -23,4 +22,5 @@ WatchPage 1.0 WatchPage.qml
 WebPlayer 1.0 WebPlayer.qml
 OriKeyboard 1.0 OriKeyboard.qml
 BrowseView 1.0 BrowseView.qml
-LyricsCollage 1.0 LyricsCollage.qml
+AlarmsPage 1.0 AlarmsPage.qml
+FocusPage 1.0 FocusPage.qml

@@ -13,8 +13,9 @@ NUMBER_WORDS = {
 }
 DAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
 PAGES = {"clock": "clock", "time": "clock", "music": "music", "spotify": "music", "now playing": "music",
-         "lyrics": "lyrics", "rooms": "rooms", "lights": "rooms", "calendar": "calendar", "month": "calendar", "today": "today",
-         "alarms": "today", "agenda": "today", "watch": "watch", "tv": "watch"}
+         "lyrics": "lyrics", "rooms": "rooms", "lights": "rooms", "calendar": "calendar", "month": "calendar", "today": "calendar",
+         "alarms": "alarms", "alarm": "alarms", "timers": "alarms", "agenda": "calendar", "watch": "watch", "tv": "watch",
+         "focus": "focus", "pomodoro": "focus"}
 
 
 def _num(word):
@@ -177,6 +178,16 @@ def _(m, t): return "timer.cancel", {}
 def _(m, t):
     secs = parse_duration(t)
     return ("timer.start", {"seconds": secs}) if secs else None
+
+# ---------- focus / pomodoro ----------
+@rule(r"(start|begin)( a| the| my)? (pomodoro|focus( session| timer)?)|^focus( time| mode)?$|^pomodoro$")
+def _(m, t): return "focus.start", {}
+
+@rule(r"(pause|stop|end|cancel)( the| my)? (pomodoro|focus( session| timer)?)")
+def _(m, t): return ("focus.pause" if m.group(1) == "pause" else "focus.stop"), {}
+
+@rule(r"(take|start)( a)? break")
+def _(m, t): return "focus.break", {}
 
 # ---------- info ----------
 @rule(r"what('s| is) the time|what time is it|^time$")

@@ -105,6 +105,9 @@ class Bridge(QObject):
     # ---- one-shot signals for QML ----
     knob = Signal(int, str, int)        # knob, "turn"|"press"|"hold", direction
     webKey = Signal(str)                # remote-control key for the open video app
+    focusCommand = Signal(str)          # "start" | "pause" | "stop" | "break" for the Focus page
+    focusChanged = Signal()
+    focus = _prop("QVariantMap", "_focus", focusChanged)
     volumeTouched = Signal()            # show the volume pill
     toast = Signal(str)                 # small message at the top
     powerMenu = Signal()
@@ -151,6 +154,7 @@ class Bridge(QObject):
         self._volume = 50
         self._muted = False
         self._voice = {"state": "idle"}
+        self._focus = {}
         self._app = ""
         self._appMode = ""
         self._appUrl = ""
@@ -163,7 +167,7 @@ class Bridge(QObject):
         self._lyricsBackdrop = cfg.get("lyrics", {}).get("backdrop", "plain")
         self._restore_ui_state()
         self._clockWeight = float(d.get("clock_weight", 8))
-        self._clockSize = float(d.get("clock_size", 420))
+        self._clockSize = float(d.get("clock_size", 480))
         self._clockFont = str(d.get("clock_font", "Fredoka"))
         self._night = False
         self._nightMode = "auto"        # "auto" | "on" | "off"
@@ -339,6 +343,10 @@ class Bridge(QObject):
         key = self._KEYS.get(name)
         if key is not None:
             self._send(key, {"Enter": "\r", "Tab": "\t", "Space": " ", "Backspace": "\b"}.get(name, ""))
+
+    @Slot("QVariantMap")
+    def set_focus(self, info):
+        self.set("focus", dict(info))
 
     @Slot(result=float)
     def now(self):

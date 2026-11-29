@@ -14,6 +14,9 @@ Item {
     property var current: null
     property string layout: "stack"
     property int linesSinceCut: 0
+    property string arrangement: "poster"     // "poster" (Stage) or "collage"
+    property var pieces: []
+    property var recentCells: []
     clip: true
 
     function pickLayout() {
@@ -23,10 +26,13 @@ Item {
     function reset() {
         if (current) current.leave()
         current = null
+        for (var i = 0; i < pieces.length; i++) pieces[i].leave()
+        pieces = []; recentCells = []
         shot(true)
     }
     onIndexChanged: {
         if (!page) return
+        if (arrangement === "collage") { addPiece(); return }
         if (current) current.leave()
         current = null
         var text = index >= 0 && page.lines[index] ? page.lines[index].text : ""
@@ -41,6 +47,33 @@ Item {
         else shot(false)
     }
     onArtworkChanged: shot(true)
+
+    // Collage: each line lands in a different ninth of the screen, tilted and sized
+    // its own way; older lines step back and fade; at most six on screen.
+    function addPiece() {
+        var text = index >= 0 && page.lines[index] ? page.lines[index].text : ""
+        if (!text.length) return
+        var keep = []
+        for (var i = 0; i < pieces.length; i++) {
+            var age = pieces.length - i
+            if (age >= 6) pieces[i].leave()
+            else { pieces[i].age = age; pieces[i].z = 100 - age; keep.push(pieces[i]) }
+        }
+        var cell, tries = 0
+        do { cell = Math.floor(Math.random() * 9); tries++ } while (recentCells.indexOf(cell) >= 0 && tries < 25)
+        recentCells = recentCells.concat([cell]).slice(-4)
+        var cw = width / 3, ch = height / 3
+        var w = width * (0.30 + Math.random() * 0.2)
+        keep.push(lineComponent.createObject(lines, {
+            text: text, layout: "collage", z: 100,
+            px: (cell % 3) * cw + (Math.random() - 0.35) * cw * 0.6,
+            py: Math.floor(cell / 3) * ch + (Math.random() - 0.35) * ch * 0.5,
+            pieceW: w, tilt: (Math.random() * 18 - 9) * (page.chaos || 1),
+            accentFill: Math.random() < 0.3, accentIdx: index
+        }))
+        pieces = keep
+        if (++linesSinceCut >= 4) { linesSinceCut = 0; shot(true) } else shot(false)
+    }
 
     // ---------------- the backdrop behind the words ----------------
     // plain = clean paper; cassette / mic = drawn still lifes; cover = the album art.

@@ -10,20 +10,31 @@ Item {
     property string text: ""
     property string layout: "stack"
     property bool exiting: false
+    // collage layout: where this piece lands, how wide, how tilted, and how old it is
+    property real px: 0
+    property real py: 0
+    property real pieceW: 420
+    property real tilt: 0
+    property int age: 0
+    property bool accentFill: false
+    property int accentIdx: 0
+    readonly property bool collage: layout === "collage"
     readonly property bool outlined: layout !== "plain"
-    readonly property bool echo: layout === "plain" || (layout === "stack" && echoRoll < 0.25)
+    readonly property bool echo: !collage && (layout === "plain" || (layout === "stack" && echoRoll < 0.25))
     readonly property real echoRoll: Math.random()
     readonly property bool leftAligned: Math.random() < 0.4
     readonly property real fillScale: 0.9 + Math.random() * 0.1
 
-    readonly property color fill: outlined ? "#ffffff" : Theme.ink
+    readonly property color fill: collage && accentFill ? Theme.lyricAccents[accentIdx % Theme.lyricAccents.length]
+                                 : outlined ? "#ffffff" : Theme.ink
     readonly property color edge: Theme.red ? "#3a0805" : "#121216"
 
     // ---- split the line into balanced rows ----
     readonly property var words: text.toUpperCase().split(/\s+/).filter(function(w) { return w.length })
     readonly property var rows: {
         var n = words.length, chars = text.length
-        var want = layout === "corner" ? Math.max(2, Math.ceil(chars / 10))
+        var want = layout === "collage" ? (chars <= 12 ? 1 : chars <= 28 ? 2 : 3)
+                 : layout === "corner" ? Math.max(2, Math.ceil(chars / 10))
                  : chars <= 12 ? 1 : chars <= 30 ? 2 : chars <= 48 ? 3 : 4
         want = Math.max(1, Math.min(want, 4, n))
         // Try every way of cutting the words into `want` rows; keep the most even one.
@@ -46,14 +57,15 @@ Item {
     }
 
     // ---- where the block goes ----
-    readonly property real blockW: layout === "split" ? width * 0.84
+    readonly property real blockW: collage ? pieceW
+                                 : layout === "split" ? width * 0.84
                                  : layout === "corner" ? Math.min(460, width * 0.38)
                                  : layout === "plain" ? Math.min(640, width * 0.52)
                                  : Math.min(820, width * 0.66)
     FontMetrics { id: fm; font.family: Theme.posterFont; font.pixelSize: 100 }
     function sizeFor(row) {
         var adv = Math.max(1, fm.advanceWidth(row))
-        var max = layout === "corner" ? 120 : 220
+        var max = layout === "collage" ? 150 : layout === "corner" ? 120 : 220
         return Math.max(46, Math.min(max, 100 * blockW / adv))
     }
     // "plain" uses one size for every row, like normal text.
@@ -67,10 +79,15 @@ Item {
         id: topBlock
         width: line.blockW
         spacing: 6
-        x: line.layout === "corner" ? 64
+        rotation: line.collage ? line.tilt : 0
+        scale: line.collage ? Math.max(0.72, 1 - line.age * 0.06) : 1
+        Behavior on scale { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
+        x: line.collage ? Math.max(30, Math.min(line.width - width - 30, line.px))
+           : line.layout === "corner" ? 64
            : line.layout === "plain" || line.leftAligned ? Math.max(70, (line.width - width) * 0.22)
            : (line.width - width) / 2
-        y: line.layout === "split" ? 36
+        y: line.collage ? Math.max(20, Math.min(line.height - height - 20, line.py))
+           : line.layout === "split" ? 36
            : line.layout === "corner" ? line.height - height - 70
            : (line.height - height) / 2 - 10
         Repeater {
@@ -120,6 +137,10 @@ Item {
         RotationAnimation on rotation { from: 0; to: -360; duration: 26000; loops: Animation.Infinite; running: ring.visible }
         NumberAnimation on opacity { to: 0.75; duration: 900; running: ring.visible }
     }
+
+    // collage: older pieces fade back
+    opacity: collage ? (age === 0 ? 1 : Math.max(0.16, 0.72 - age * 0.13)) : 1
+    Behavior on opacity { NumberAnimation { duration: 700 } }
 
     // ---- leaving ----
     signal exitAll()
