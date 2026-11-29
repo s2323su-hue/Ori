@@ -138,7 +138,9 @@ class Voice:
         self.history = deque(maxlen=4)   # a short memory keeps the AI quick
         self._ai_shape = 0                 # which request shape the server accepted last time
         self.last_chat = 0.0
-        self.noise = deque(maxlen=40)
+        self.noise = deque(maxlen=40)          # last ~3 s of mic levels
+        self.room = deque(maxlen=750)          # last ~60 s, to learn how quiet the room usually is
+        self._ran_long = False
 
         log.info("loading models…")
         self.mic = Mic(cfg["mic_source"])
@@ -160,6 +162,13 @@ class Voice:
             log.warning("wake model %s not found; only knob 3 will start listening", path)
             return None
         from openwakeword.model import Model
+        vad = float(self.cfg.get("wake_vad", 0.5))
+        if vad > 0:
+            # Silero voice check: only a human voice can wake Ori, not music beats or clatter.
+            try:
+                return Model(wakeword_models=[str(path)], inference_framework="onnx", vad_threshold=vad)
+            except Exception as exc:
+                log.info("wake word voice check unavailable (%s); running without it", exc)
         try:
             return Model(wakeword_models=[str(path)], inference_framework="onnx")
         except TypeError:   # older openWakeWord
@@ -176,7 +185,10 @@ class Voice:
 
     # ---------- main loop ----------
     def run(self):
-        threshold = float(self.cfg["wake_threshold"])
+        base = float(self.cfg["wake_threshold"])
+        need = max(1, int(self.cfg.get("wake_frames", 2)))
+        boost = float(self.cfg.get("busy_room_boost", 0.2))
+        threshold, hits, busy_was = base, 0, False
         log.info("listening on mic source: %s", self.mic.source)
         # once a minute, say how loud the mic is and how close it came to "Hey Ori",
         # so a dead or wrong microphone shows up in the log
@@ -200,14 +212,29 @@ class Voice:
                 continue
             level = rms(frame)
             self.noise.append(level)
+            self.room.append(level)
             loudest = max(loudest, level)
             if self.wake is None:
                 continue
+            # Busy room (TV, music, a video): the last 3 s are much louder than the room
+            # usually is, so "Hey Ori" has to be clearer to count.
+            if len(self.room) > 100 and len(self.room) % 12 == 0:
+                quiet = sorted(self.room)[len(self.room) // 10]
+                now_level = sorted(self.noise)[len(self.noise) // 2]
+                busy = now_level > max(3 * quiet, 150)
+                threshold = min(0.95, base + boost) if busy else base
+                if busy != busy_was:
+                    log.info("room %s: wake word needs %.2f", "busy" if busy else "quiet again", threshold)
+                    busy_was = busy
             scores = self.wake.predict(np.frombuffer(frame, dtype=np.int16))
-            if scores:
-                best = max(best, max(scores.values()))
-            if scores and max(scores.values()) >= threshold:
-                log.info("wake word (%.2f)", max(scores.values()))
+            score = max(scores.values()) if scores else 0.0
+            best = max(best, score)
+            # A real "Hey Ori" scores high for a few frames in a row; a word on the TV
+            # that only sounds a bit like it usually blips for one.
+            hits = hits + 1 if score >= threshold else 0
+            if hits >= need:
+                log.info("wake word (%.2f, %d frames)", score, hits)
+                hits = 0
                 self.wake.reset()
                 self.converse()
 
@@ -226,6 +253,9 @@ class Voice:
             log.info("heard: %r", text)
             if not text:
                 break
+            if not follow_up and self._sounds_like_background(text):
+                log.info("ignored: sounded like a TV or song, not someone talking to Ori")
+                break
             reply, keep_listening = self.respond(text)
             if self.cancelled.is_set():
                 break
@@ -241,8 +271,16 @@ class Voice:
         self.state("idle")
 
     # ---------- listening ----------
+    def _sounds_like_background(self, text):
+        """After a false wake-up, don't answer the TV. A command is fine however it was heard;
+        otherwise a recording that never paused, or a long run-on sentence, is background."""
+        if not self.cfg.get("ignore_background", True) or intents.match(text):
+            return False
+        return self._ran_long or len(text.split()) > 22
+
     def record(self, initial_timeout=6.0, silence_s=0.9, max_s=12.0):
         self.mic.flush()
+        self._ran_long = False
         floor = sorted(self.noise)[len(self.noise) // 2] if self.noise else 200
         threshold = max(450.0, floor * 3.5)
         pre = deque(maxlen=4)
@@ -268,7 +306,10 @@ class Voice:
                 out.append(frame)
                 if level >= threshold * 0.8:
                     last_voice = now
-                if (now - started > 0.3 and now - last_voice >= silence_s) or now - started > max_s:
+                if now - started > max_s:
+                    self._ran_long = True   # never paused: likely a TV or song, not someone talking to Ori
+                    break
+                if now - started > 0.3 and now - last_voice >= silence_s:
                     break
         return b"".join(out)
 

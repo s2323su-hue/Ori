@@ -94,6 +94,10 @@ DEFAULTS = {
         "enabled": True,
         "wake_model": _pick(MODELS_DIR / "hey_ori.onnx", LEGACY / "hey_ori.onnx"),
         "wake_threshold": 0.5,
+        "wake_frames": 2,            # frames in a row "Hey Ori" must score (more = fewer false wake-ups)
+        "wake_vad": 0.5,             # only a human voice can wake Ori (0 = off)
+        "busy_room_boost": 0.2,      # how much clearer "Hey Ori" must be while a TV or music is on
+        "ignore_background": True,   # after a false wake-up, stay quiet instead of answering the TV
         "mic_source": "ori_aec_mic",
         "whisper_model": "base.en",
         "piper_model": _pick(MODELS_DIR / "voices" / "en_US-lessac-medium.onnx", LEGACY / "voices" / "en_US-lessac-medium.onnx"),
