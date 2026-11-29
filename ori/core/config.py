@@ -31,6 +31,7 @@ DEFAULTS = {
     "location": {"name": "Singapore", "lat": 1.3521, "lon": 103.8198, "timezone": "Asia/Singapore"},
     "display": {
         "theme": "auto",          # "auto" | "light" | "dark"
+        "show_cursor": False,     # true to see the mouse pointer (e.g. with a mouse plugged in)
         "dark_from": "19:00",     # used when theme = auto
         "dark_until": "07:00",
         "palette": "blue",        # blue | coral | mint | lilac

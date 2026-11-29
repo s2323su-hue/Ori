@@ -6,8 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QCursor, QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from .bridge import CHROMEOS_UA, YOUTUBE_MOBILE_UA, YOUTUBE_TV_UA, Bridge
@@ -61,6 +61,9 @@ def main():
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
     web_ok = _init_web_engine(log)
     app = QGuiApplication(sys.argv)
+    if not cfg["display"].get("show_cursor", False):
+        # It's a touchscreen: never show the mouse pointer over Ori.
+        app.setOverrideCursor(QCursor(Qt.BlankCursor))
     app.setApplicationName("Ori")
     app.setOrganizationName("Softline Studios")
     for font in (HERE / "qml" / "fonts").glob("*.ttf"):
