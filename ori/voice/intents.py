@@ -110,10 +110,50 @@ def _(m, t): return "music.previous", {}
 @rule(r"what('s| is) (this|playing|this song)|what song is (this|playing)|who sings this")
 def _(m, t): return "music.what", {}
 
-@rule(r"^play (?!music$|the music$|spotify$)(.+?)( on spotify)?$")
+def music_request(q, shuffle=None):
+    """Turn what follows "play" into a Spotify request: song, artist, album, playlist or liked songs."""
+    q = re.sub(r"\s+(on|from|in) spotify$|\s+(please|for me)$", "", q.strip())
+    q = re.sub(r"^(me |us )?(a |some |a little |a bit of |the song |the track )?", "", q)
+    if re.fullmatch(r"(something|anything|some music|music|songs|a song|whatever)", q):
+        return "music.request", {"kind": "liked", "shuffle": True}
+    if re.fullmatch(r"(my )?(liked|saved|favou?rite)( songs| tracks| music)?|my (songs|music)", q):
+        return "music.request", {"kind": "liked", "shuffle": True}
+    m = re.fullmatch(r"(?:my |the )?(.+?) playlist", q) or re.fullmatch(r"(?:the )?playlist (?:called |named )?(.+)", q)
+    if m:
+        return "music.request", {"kind": "playlist", "query": m.group(1)}
+    m = re.fullmatch(r"my (.+)", q)
+    if m:
+        return "music.request", {"kind": "playlist", "query": m.group(1)}
+    m = re.fullmatch(r"(?:the )?album (?:called )?(.+)|(?:the )?(.+?) album", q)
+    if m:
+        return "music.request", {"kind": "album", "query": m.group(1) or m.group(2)}
+    m = re.fullmatch(r"(?:songs|music|something|anything|stuff|tracks) (?:by|from) (.+)|(.+?) (?:songs|tracks)", q)
+    if m:
+        return "music.request", {"kind": "artist", "query": m.group(1) or m.group(2)}
+    m = re.fullmatch(r"something (.+)|(.+?) (?:music|vibes|beats|songs)", q)
+    if m:   # moods and genres: "something chill", "study music", "lofi beats"
+        return "music.request", {"kind": "playlist", "query": (m.group(1) or m.group(2)) + (" music" if m.group(1) else "")}
+    m = re.fullmatch(r"(.+?) by (.+)", q)
+    if m:
+        return "music.request", {"kind": "song", "query": f"{m.group(1)} {m.group(2)}"}
+    return "music.request", {"query": q} | ({"shuffle": shuffle} if shuffle is not None else {})
+
+APPS = r"youtube tv|youtube|netflix|disney ?plus|disney\+?"
+
+@rule(r"^(?:can you |could you |will you )?(?:play|put on|throw on|blast|i want to (?:hear|listen to)|let'?s (?:hear|listen to)|"
+      r"i wanna (?:hear|listen to)|listen to)\s+(?!(?:" + APPS + r")$)(.+)$")
 def _(m, t):
-    query = re.sub(r"^(me )?(some|a little|my|the|a)\s+", "", m.group(1))
-    return "music.search", {"query": query}
+    if re.fullmatch(r"(the )?(music|song|spotify)", m.group(1)):
+        return "music.play", {}
+    return music_request(m.group(1))
+
+@rule(r"^shuffle (?!on$|off$)(.+)$")
+def _(m, t):
+    name, args = music_request(m.group(1))
+    return name, {**args, "shuffle": True}
+
+@rule(r"^(turn )?shuffle (on|off)$|^(turn )?(on|off) shuffle$")
+def _(m, t): return "music.shuffle", {"on": "on" in (m.group(2) or m.group(4))}
 
 # ---------- volume ----------
 @rule(r"(turn|volume) (it )?(up|louder)|^louder$|volume up")

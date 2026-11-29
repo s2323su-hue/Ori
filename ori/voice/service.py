@@ -10,6 +10,7 @@
 Turn the AI fallback off with [voice] use_ai_fallback = false; commands keep working.
 """
 import json
+import re
 import logging
 import math
 import queue
@@ -37,6 +38,27 @@ RATE = 16000
 FRAME = 1280                 # 80 ms, what openWakeWord expects
 log = logging.getLogger("voice")
 HERE = Path(__file__).resolve().parent.parent
+ROUTER_PROMPT = """You are Ori, a warm little smart speaker and display. Reply with ONE line of JSON and nothing else.
+If the user wants Ori to do something, reply {"do": ACTION, ...}. Actions:
+play {"query": text, "kind": "song"|"artist"|"album"|"playlist"|"liked"} (Spotify music; for a mood or genre use kind "playlist")
+pause | resume | next | previous | what_song | shuffle {"on": bool}
+volume {"level": 0-100} or {"change": "up"|"down"}
+lights {"on": bool} | device {"name": text, "on": bool} | scene {"name": text}
+alarm {"time": "HH:MM"} | timer {"minutes": number} | stop_alarm
+open_app {"name": "youtube"|"youtube tv"|"netflix"|"disney plus"} | close_app
+page {"name": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"alarms"|"focus"}
+calendar {"day": "today"|"tomorrow"} | weather | time
+focus {"action": "start"|"stop"|"break"} | dark_mode {"on": bool} | night_mode {"on": bool}
+If they ask what to listen to, choose a real song or playlist that fits and use play.
+Otherwise reply {"say": one short friendly sentence}. No markdown, no emoji.
+Examples:
+user: i need something to help me concentrate -> {"do": "play", "query": "deep focus", "kind": "playlist"}
+user: recommend me a song -> {"do": "play", "query": "Sunflower Post Malone", "kind": "song"}
+user: i'm bored let's watch something -> {"do": "open_app", "name": "youtube"}
+user: it's too loud -> {"do": "volume", "change": "down"}
+user: wake me at quarter to seven -> {"do": "alarm", "time": "06:45"}
+user: how far is the moon -> {"say": "About 384,000 kilometres away, give or take."}"""
+
 SYSTEM_PROMPT = (
     "You are Ori, a small, warm desk speaker made by Softline Studios. You are talking out loud, "
     "so answer in one short, friendly sentence (two at most). No lists, no markdown, no emoji. "
@@ -288,7 +310,71 @@ class Voice:
         if not self.cfg.get("use_ai_fallback", True):
             return "Sorry, I can only do music, lights, alarms, timers, weather and your calendar.", False
         answer = self.ask_ai(text)
+        action = self._parse_action(answer)
+        if action is not None:
+            return self._run_action(*action), False
+        answer = self._spoken(answer)
         return answer, answer.rstrip().endswith("?")
+
+    # ---------- AI-picked actions ----------
+    @staticmethod
+    def _parse_action(raw):
+        """{"do": ...} -> (action, fields); anything else -> None (it's a spoken answer)."""
+        m = re.search(r"\{.*\}", raw, re.S)
+        if not m:
+            return None
+        try:
+            data = json.loads(m.group(0))
+        except ValueError:
+            return None
+        if not isinstance(data, dict) or not isinstance(data.get("do"), str):
+            return None
+        return data["do"].strip().lower(), {k: v for k, v in data.items() if k != "do"}
+
+    @staticmethod
+    def _spoken(raw):
+        """{"say": "..."} -> the sentence; plain text stays as it is."""
+        m = re.search(r'"say"\s*:\s*"(.*?)"\s*}?\s*$', raw.strip(), re.S)
+        text = m.group(1) if m else raw
+        text = text.replace("*", "").replace("#", "").strip().strip("{}").strip()
+        return text or "Hmm, I'm not sure."
+
+    def _run_action(self, act, f):
+        b = lambda v: v if isinstance(v, bool) else str(v).lower() in ("true", "on", "yes", "1")
+        table = {
+            "play": lambda: ("music.request", {"query": str(f.get("query", "")), "kind": str(f.get("kind", ""))}),
+            "pause": lambda: ("music.pause", {}), "resume": lambda: ("music.play", {}),
+            "next": lambda: ("music.next", {}), "previous": lambda: ("music.previous", {}),
+            "what_song": lambda: ("music.what", {}), "shuffle": lambda: ("music.shuffle", {"on": b(f.get("on", True))}),
+            "volume": lambda: ("volume.set", {"level": max(0, min(100, int(f["level"])))}) if "level" in f
+                      else ("volume.down" if str(f.get("change")) == "down" else "volume.up", {}),
+            "lights": lambda: ("lights.on" if b(f.get("on", True)) else "lights.off", {}),
+            "device": lambda: ("device.named", {"name": str(f.get("name", "")), "on": b(f.get("on", True))}),
+            "scene": lambda: ("scene.named", {"name": str(f.get("name", ""))}),
+            "alarm": lambda: ("alarm.add", {"time": intents.parse_time(str(f.get("time", ""))) or "", "days": []}),
+            "timer": lambda: ("timer.start", {"seconds": int(float(f.get("minutes", 0)) * 60)}),
+            "stop_alarm": lambda: ("alarm.dismiss", {}),
+            "open_app": lambda: ("app.open", {"name": str(f.get("name", "youtube"))}),
+            "close_app": lambda: ("app.close", {}),
+            "page": lambda: ("ui.page", {"name": str(f.get("name", "clock"))}),
+            "calendar": lambda: ("calendar.day", {"offset": 1 if str(f.get("day")) == "tomorrow" else 0}),
+            "weather": lambda: ("weather.now", {}), "time": lambda: ("time.now", {}),
+            "focus": lambda: ("focus." + (str(f.get("action")) if str(f.get("action")) in ("start", "stop", "break") else "start"), {}),
+            "dark_mode": lambda: ("ui.theme", {"mode": "dark" if b(f.get("on", True)) else "light"}),
+            "night_mode": lambda: ("ui.night", {"mode": "on" if b(f.get("on", True)) else "off"}),
+        }
+        try:
+            name, args = table[act]()
+        except (KeyError, ValueError, TypeError):
+            log.info("AI picked an action Ori doesn't have: %s %s", act, f)
+            return "Sorry, I can't do that yet."
+        if name == "alarm.add" and not args["time"]:
+            return "What time should the alarm be?"
+        if name == "timer.start" and args["seconds"] <= 0:
+            return "How long should the timer be?"
+        log.info("AI chose %s %s", name, args)
+        reply = self.ui.command(name, **args)
+        return reply.get("say") or ("Okay." if reply.get("ok") else "Sorry, that didn't work.")
 
     def _alarm_ringing(self):
         # "stop" while an alarm rings should stop the alarm, not the music.
@@ -304,7 +390,8 @@ class Voice:
         # rejects extra fields like keep_alive with a 500 error.
         payload = {
             "model": self.cfg["ollama_model"],
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *self.history],
+            "messages": [{"role": "system", "content": ROUTER_PROMPT if self.cfg.get("ai_actions", True) else SYSTEM_PROMPT},
+                         *self.history],
             "stream": False,
             "options": {"temperature": 0.4, "num_predict": int(self.cfg.get("ai_max_words", 45) * 1.4)},
         }
@@ -334,8 +421,7 @@ class Voice:
                 break
         if answer is None:
             self.history.pop()
-            return "Sorry, my thinking brain isn't answering right now."
-        answer = answer.replace("*", "").replace("#", "")
+            return '{"say": "Sorry, my thinking brain isn\'t answering right now."}'
         self.history.append({"role": "assistant", "content": answer})
         return answer
 

@@ -102,7 +102,8 @@ DEFAULTS = {
         # qwen2.5 1.5B answers about twice as fast as llama3.2 3B on the Hailo-10H.
         "ollama_model": "qwen2.5-instruct:1.5b",
         "ai_max_words": 45,          # longer answers take longer to write and to say
-        "thinking_sound": True,      # say "Hmm, let me think" while the AI works
+        "thinking_sound": True,
+        "ai_actions": True,          # the AI can also run Ori's commands for anything the quick rules miss      # say "Hmm, let me think" while the AI works
         "use_ai_fallback": True,
     },
     "logging": {"debug": False},

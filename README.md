@@ -89,13 +89,15 @@ When an alarm is ringing, press knob 1 or 2 to snooze it, or press knob 3 to sto
 
 Say "Hey Ori", or hold knob 3. Ori records until you stop talking.
 
-Ori handles music, volume, lights and scenes, alarms, timers, the time, the weather and your calendar ("what do I have today?", "am I free tomorrow?") straight away, without any AI. Anything else goes to the language model on the Hailo-10H AI HAT (hailo-ollama on port 8000) for a one-sentence answer; Ori says "Hmm, let me think" while it works. It uses the fast `qwen2.5-instruct:1.5b` model; for smarter but slower answers set `ollama_model = "llama3.2:3b"` under `[voice]`.
+Ori handles music, volume, lights and scenes, alarms, timers, the time, the weather and your calendar ("what do I have today?", "am I free tomorrow?") straight away, without any AI. Music understands what you'd naturally say: "play my chill playlist", "shuffle my gym playlist", "play songs by Laufey", "play the album Folklore", "play Blinding Lights by the Weeknd", "play something chill", "play my liked songs". Ori looks through your own playlists first (so "chill" finds "chill vibes"), then searches Spotify.
+
+Anything else goes to the language model on the Hailo-10H AI HAT, which either picks one of Ori's actions or answers. So "I need something to help me concentrate" plays a focus playlist, "recommend me a song" plays one, "I'm bored, let's watch something" opens YouTube and "it's too loud" turns it down. Set `ai_actions = false` under `[voice]` to only chat. The AI runs on the HAT through hailo-ollama (port 8000) and answers in one sentence; Ori says "Hmm, let me think" while it works. It uses the fast `qwen2.5-instruct:1.5b` model; for smarter but slower answers set `ollama_model = "llama3.2:3b"` under `[voice]`.
 
 To keep only the commands, set `use_ai_fallback = false` under `[voice]`. To turn voice off entirely, set `enabled = false`.
 
 Some example phrases:
 
-- "pause" · "skip" · "play some lofi" · "what song is this" · "volume 40"
+- "pause" · "skip" · "play my chill playlist" · "play songs by Laufey" · "shuffle on" · "what song is this" · "volume 40"
 - "lights off" · "turn on the desk lamp" · "relax scene" · "dark mode" · "good night"
 - "wake me up at 6:30 on weekdays" · "set a timer for 10 minutes" · "stop the alarm"
 - "what's the weather" · "what's on my calendar"

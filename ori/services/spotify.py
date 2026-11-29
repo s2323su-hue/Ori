@@ -86,6 +86,84 @@ class SpotifyService(QObject):
         self._queue("search", query)
         return f"Playing {query}."
 
+    def play_request(self, query="", kind="", shuffle=None):
+        """Voice: "play my chill playlist", "play songs by Laufey", "play my liked songs".
+
+        kind: "" (guess), "song", "artist", "album", "playlist", "liked".
+        Looks in your own playlists first, then searches Spotify. Returns what Ori says.
+        """
+        query, kind = (query or "").strip(), (kind or "").strip().lower()
+        sp = self._client_or_none()
+        if sp is None:
+            return "Spotify isn't signed in yet."
+        try:
+            found = self._find(sp, query, kind)
+        except Exception as exc:
+            log.warning("play_request %r failed: %s", query, exc)
+            return "Sorry, I couldn't reach Spotify."
+        if not found and kind == "liked":
+            self._queue("play")      # no library access yet: just carry on playing
+            return "Playing."
+        if not found:
+            return f"I couldn't find {query} on Spotify." if query else "I couldn't find that."
+        say, job = found
+        import re
+        say = re.sub(r"[^\w\s'&,.!?-]", "", say).replace("  ", " ")   # no emoji in Ori's voice
+        if shuffle is not None:
+            self._jobs.put(("shuffle", bool(shuffle)))
+        self._jobs.put(("play_uri", job))
+        self._fast_until = time.monotonic() + 8
+        self._wake.set()
+        return say
+
+    def _find(self, sp, query, kind):
+        import difflib
+        import random
+        q = query.casefold()
+        job = lambda uri="", context="", uris=None: {"uri": uri, "context_uri": context, "uris": uris or []}
+        if self.can_browse and (kind == "liked" or q in ("liked songs", "my liked songs", "favourites",
+                                                          "my favourites", "my favorites", "favorites", "my songs")):
+            items = (sp.current_user_saved_tracks(limit=50) or {}).get("items", [])
+            uris = [i["track"]["uri"] for i in items if i.get("track")]
+            if uris:
+                random.shuffle(uris)
+                return "Playing your liked songs.", job(uris=uris)
+        # Your own and followed playlists, matched by name ("chill" finds "chill vibes 🌙").
+        if self.can_browse and q and kind in ("", "playlist"):
+            mine, offset = [], 0
+            while offset < 200:
+                page = sp.current_user_playlists(limit=50, offset=offset) or {}
+                mine += [p for p in page.get("items", []) if p]
+                if not page.get("next"):
+                    break
+                offset += 50
+            def score(p):
+                name = (p.get("name") or "").casefold()
+                return 1.0 if q == name else 0.92 if q in name.split() or (len(q) > 3 and q in name) \
+                    else difflib.SequenceMatcher(None, q, name).ratio()
+            best = max(mine, key=score, default=None)
+            if best and score(best) >= (0.6 if kind == "playlist" else 0.85):
+                return f"Playing your {best['name']} playlist.", job(context=best["uri"])
+        if not q:
+            return None
+        types = {"song": "track", "artist": "artist", "album": "album", "playlist": "playlist"}.get(kind, "track,artist,playlist")
+        res = sp.search(q=query, type=types, limit=5)
+        first = lambda t: next((i for i in (res.get(t + "s") or {}).get("items") or [] if i), None)
+        artist, track, album, plist = first("artist"), first("track"), first("album"), first("playlist")
+        if kind == "artist" and artist:
+            return f"Playing {artist['name']}.", job(context=artist["uri"])
+        if kind == "album" and album:
+            return f"Playing {album['name']} by {album['artists'][0]['name']}.", job(context=album["uri"])
+        if kind == "playlist" and plist:
+            return f"Playing the {plist['name']} playlist.", job(context=plist["uri"])
+        if kind == "" and artist and difflib.SequenceMatcher(None, q, artist["name"].casefold()).ratio() > 0.85:
+            return f"Playing {artist['name']}.", job(context=artist["uri"])
+        if track:
+            return f"Playing {track['name']} by {track['artists'][0]['name']}.", job(uri=track["uri"])
+        if plist:
+            return f"Playing the {plist['name']} playlist.", job(context=plist["uri"])
+        return None
+
     def describe(self):
         s = self.state
         if not s["active"] or not s["title"]:

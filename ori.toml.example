@@ -28,6 +28,7 @@ enabled = true
 use_ai_fallback = true  # false = commands only, no AI questions
 # ollama_model = "qwen2.5-instruct:1.5b"   # fast (default); "llama3.2:3b" is smarter but about twice as slow
 # ai_max_words = 45
+# ai_actions = true                        # the AI can also play music, open apps etc.
 # thinking_sound = true                    # say "Hmm, let me think" while the AI works
 wake_threshold = 0.5
 
