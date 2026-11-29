@@ -123,6 +123,35 @@ Item {
         }
     }
 
+    // ---------- swipe to scroll (TV apps), taps still go to the page ----------
+    // A drag handler only takes over once your finger actually moves, so a plain
+    // tap reaches YouTube untouched; a swipe turns into arrow-key moves.
+    Item {
+        id: swipeLayer
+        anchors.fill: viewLoader
+        z: 1
+        enabled: player.open && ori.app === "youtube" && !player.touchRemote && !player.keyboardShown
+        property real ox: 0
+        property real oy: 0
+        readonly property real step: 140
+        DragHandler {
+            id: swipe
+            target: null
+            dragThreshold: 18
+            onActiveChanged: if (active) { swipeLayer.ox = centroid.position.x; swipeLayer.oy = centroid.position.y }
+            onCentroidChanged: {
+                if (!active) return
+                var dx = centroid.position.x - swipeLayer.ox, dy = centroid.position.y - swipeLayer.oy
+                // Finger moves up = content moves up = go Down (like scrolling a phone).
+                if (Math.abs(dy) >= swipeLayer.step && Math.abs(dy) >= Math.abs(dx)) {
+                    player.remote(dy < 0 ? "Down" : "Up"); swipeLayer.oy = centroid.position.y; swipeLayer.ox = centroid.position.x
+                } else if (Math.abs(dx) >= swipeLayer.step) {
+                    player.remote(dx < 0 ? "Right" : "Left"); swipeLayer.ox = centroid.position.x; swipeLayer.oy = centroid.position.y
+                }
+            }
+        }
+    }
+
     // ---------- keyboard ----------
     property var view: null
     property bool typing: false          // a text box on the page has focus
@@ -177,11 +206,30 @@ Item {
         }
     }
 
+    // "Back" inside the app (same as Escape / a TV remote's back button).
+    Item {
+        id: appBack
+        x: back.x + back.width + 12; y: back.y
+        width: 118; height: 52
+        visible: player.open && ori.app === "youtube"
+        opacity: back.opacity
+        Rectangle {
+            anchors.fill: parent; radius: height / 2
+            color: Qt.rgba(0.08, 0.08, 0.1, 0.72)
+            border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.18)
+        }
+        Text { anchors.centerIn: parent; text: "↩  Back"; color: "#ffffff"; font.family: Theme.uiFont; font.pixelSize: 20; font.weight: Font.Bold }
+        MouseArea {
+            anchors.fill: parent; anchors.margins: -10
+            onClicked: { player.remote("Back"); back.lit = true; dimTimer.restart() }
+        }
+    }
+
     // Back pill: bright for a few seconds, then fades so it doesn't sit on the video.
     Item {
         id: back
         x: 20; y: 18
-        width: 132; height: 52
+        width: 140; height: 52
         property bool lit: true
         opacity: lit || ma.pressed ? 1 : 0.28
         Behavior on opacity { NumberAnimation { duration: 400 } }
@@ -199,7 +247,7 @@ Item {
             anchors.centerIn: parent
             spacing: 8
             Icon { name: "prev"; width: 18; height: 18; color: "#ffffff"; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "Ori"; color: "#ffffff"; font.family: Theme.uiFont; font.pixelSize: 20; font.weight: Font.Bold
+            Text { text: "Home"; color: "#ffffff"; font.family: Theme.uiFont; font.pixelSize: 20; font.weight: Font.Bold
                    anchors.verticalCenter: parent.verticalCenter }
         }
         MouseArea {

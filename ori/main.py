@@ -144,10 +144,21 @@ def main():
     # ---------- knobs ----------
     step = int(cfg["encoders"].get("volume_step", 3))
 
+    clicks_needed = max(1, int(cfg["encoders"].get("clicks_per_step", 2)))
+    pending = {1: 0, 2: 0}
+
     def on_turn(k, direction):
         if k == 3:
             volume.step(direction * step)
-        elif apps.current:
+            return
+        # Knobs 1 and 2 only act every few clicks, so they're less twitchy.
+        if pending[k] and (pending[k] > 0) != (direction > 0):
+            pending[k] = 0                 # changed direction: start counting again
+        pending[k] += direction
+        if abs(pending[k]) < clicks_needed:
+            return
+        pending[k] = 0
+        if apps.current:
             if bridge._appMode == "builtin":
                 # Knobs as a TV remote: knob 1 = up/down, knob 2 = left/right.
                 bridge.webKey.emit(("Down" if direction > 0 else "Up") if k == 1 else ("Right" if direction > 0 else "Left"))
