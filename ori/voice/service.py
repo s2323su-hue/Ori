@@ -271,6 +271,12 @@ class Voice:
             if name == "music.pause" and self._alarm_ringing():
                 return "", False   # "stop" silenced the alarm instead of the music
             reply = self.ui.command(name, **args)
+            if "unknown command" in str(reply.get("error", "")):
+                # The display app is older than the voice service (only one was restarted).
+                log.warning("display app doesn't know %s yet; restart ori-ui", name)
+                older = {"calendar.day": "calendar.today"}.get(name)
+                if older:
+                    reply = self.ui.command(older)
             say = reply.get("say") or ("" if reply.get("ok") else "Sorry, that didn't work.")
             if name == "ui.page" or name == "ui.theme":
                 say = ""   # the screen already answers
