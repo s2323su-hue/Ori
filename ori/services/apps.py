@@ -87,9 +87,9 @@ class AppService(QObject):
         ]
         cmd += self.cfg.get("extra_flags", [])    # e.g. ["--disable-gpu"] if the screen stays white
         ua = self.cfg.get(app + "_agent") or self.cfg.get("user_agent")
-        if not ua and app in ("netflix", "disney"):
-            from ..bridge import CHROMEOS_UA      # what Netflix/Disney+ accept on a Pi
-            ua = CHROMEOS_UA
+        # Netflix/Disney+ in Chromium: keep Chromium's own identity. Raspberry Pi's
+        # Chromium + libwidevinecdm0 is what Netflix supports; pretending to be a
+        # Chromebook made Netflix ask for protection the Pi doesn't have (E100).
         if ua:   # some services are fussy about Linux on ARM
             cmd.append(f"--user-agent={ua}")
         log.info("opening %s", app)
