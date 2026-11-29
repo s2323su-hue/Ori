@@ -1,0 +1,104 @@
+"""Streaming apps (YouTube, Netflix, Disney+) opened full-screen in Chromium.
+
+Ori's own web engine can't play Netflix or Disney+ (they need Widevine DRM),
+so Ori starts Chromium in app mode on top of itself and watches the process.
+Knob 1 press, the voice command "close", or app.close brings Ori back.
+
+Needs:  sudo apt install chromium libwidevinecdm0
+(on older Raspberry Pi OS the package is chromium-browser)
+"""
+import logging
+import os
+import shutil
+import signal
+import subprocess
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
+
+from ..core.config import DATA_DIR
+
+log = logging.getLogger("apps")
+
+APPS = {
+    "youtube": {"name": "YouTube", "url": "https://www.youtube.com/"},
+    "netflix": {"name": "Netflix", "url": "https://www.netflix.com/browse"},
+    "disney":  {"name": "Disney+", "url": "https://www.disneyplus.com/home"},
+}
+WIDEVINE_PATHS = ["/opt/WidevineCdm", "/usr/lib/chromium/WidevineCdm", "/usr/lib/chromium-browser/WidevineCdm"]
+
+
+class AppService(QObject):
+    changed = Signal(str)          # id of the app that's open, or ""
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.proc = None
+        self.current = ""
+        self.browser = shutil.which("chromium") or shutil.which("chromium-browser")
+        self.profile = DATA_DIR / "browser"      # keeps you signed in between launches
+        self.profile.mkdir(parents=True, exist_ok=True)
+
+    def status(self):
+        drm = any(Path(p).exists() for p in WIDEVINE_PATHS)
+        return {"browser": bool(self.browser), "drm": drm}
+
+    def open(self, app):
+        app = app.lower().replace("+", "").replace(" ", "").replace("plus", "")
+        if app not in APPS:
+            return f"I don't know {app}."
+        if not self.browser:
+            return "Chromium isn't installed. Run: sudo apt install chromium libwidevinecdm0"
+        self.close()
+        url = self.cfg.get(app + "_url") or APPS[app]["url"]
+        cmd = [
+            self.browser,
+            f"--app={url}",
+            "--start-fullscreen",
+            f"--user-data-dir={self.profile}",
+            "--ozone-platform=wayland",
+            "--enable-features=UseOzonePlatform",
+            "--no-first-run",
+            "--noerrdialogs",
+            "--disable-session-crashed-bubble",
+            "--autoplay-policy=no-user-gesture-required",
+            "--force-device-scale-factor=" + str(self.cfg.get("zoom", 1.0)),
+            "--touch-events=enabled",
+        ]
+        ua = self.cfg.get("user_agent")
+        if ua:   # some services are fussy about Linux on ARM
+            cmd.append(f"--user-agent={ua}")
+        log.info("opening %s", app)
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True)
+        self.current = app
+        self.changed.emit(app)
+        threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
+        return f"Opening {APPS[app]['name']}."
+
+    def close(self):
+        p = self.proc
+        if p and p.poll() is None:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+                p.wait(timeout=4)
+            except Exception:
+                try:
+                    os.killpg(p.pid, signal.SIGKILL)
+                except Exception:
+                    pass
+        was_open = bool(self.current)
+        self.proc = None
+        if self.current:
+            self.current = ""
+            self.changed.emit("")
+        return "Okay." if was_open else ""
+
+    def _watch(self, proc):
+        proc.wait()
+        if proc is self.proc:       # closed from inside the browser
+            self.proc = None
+            self.current = ""
+            self.changed.emit("")

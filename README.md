@@ -51,7 +51,7 @@ If you reset your Google or Spotify secrets, sign in again with `ori-google-sign
 
 ## Pages
 
-There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**. Tap the dock or swipe left and right to move between them.
+There are seven pages: **Clock · Music · Lyrics · Rooms · Watch · Calendar · Today**. Tap the dock or swipe left and right to move between them.
 
 - **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change. Under `[display]` you can set `clock_font` (`"Fredoka"` for bubbly, `"Nunito"` for narrower), `clock_size` (default 420) and `clock_weight` (extra thickness, default 8).
 - **Music** shows the album art, a scrubber, the playback controls and volume.
@@ -62,6 +62,7 @@ There are six pages: **Clock · Music · Lyrics · Rooms · Calendar · Today**.
 
   Press knob 2 to put a blurred album-art backdrop behind the lyrics. Tap to play or pause, and long-press to go back to Music. Voice: "collage lyrics", "change the lyrics style".
 - **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.
+- **Watch** opens YouTube, Netflix or Disney+ full-screen in Chromium on top of Ori. Press **knob 1** (or say "close Netflix") to come back. Knob 3 still controls the volume, and music pauses when a video app opens. Set it up once with `bash ~/ori-next/ori/tools/setup_watch.sh`, which installs Chromium and Widevine (the copy protection Netflix and Disney+ need), then open each app and sign in; Ori keeps you signed in. Netflix and Disney+ on a Pi usually play in SD/720p, not full HD. If a service says the browser isn't supported, set `user_agent` under `[apps]` in `ori.toml` (a ChromeOS user agent usually works).
 - **Calendar** shows a full month with coloured dots for each day's events. Tap a day to list its events, and swipe up or down on the grid (or use the arrows) to change month.
 - **Today** shows the next three days of your calendar on the left and alarms and timers on the right. Tap **+** to add an alarm, or tap an existing alarm to edit it.
 
@@ -73,8 +74,8 @@ By default, dark mode turns on from 19:00 to 07:00. You can change these times o
 
 | Knob | Turn | Press | Hold |
 |---|---|---|---|
-| 1 | next / previous page | go to Clock | — |
-| 2 | page control: palette · seek · lyric style · light brightness · month · scroll agenda | page action: light/dark · next song · album-art backdrop · all lights on/off · back to today · refresh calendar | — |
+| 1 | next / previous page | go to Clock (closes a video app) | — |
+| 2 | page control: palette · seek · lyric style · light brightness · pick a Watch app · month · scroll agenda | page action: light/dark · next song · album-art backdrop · all lights on/off · open the Watch app · back to today · refresh calendar | — |
 | 3 | volume | play / pause | talk to Ori |
 | 1 + 2 | | | 3 s: power menu |
 
@@ -94,6 +95,7 @@ Some example phrases:
 - "lights off" · "turn on the desk lamp" · "relax scene" · "dark mode" · "good night"
 - "wake me up at 6:30 on weekdays" · "set a timer for 10 minutes" · "stop the alarm"
 - "what's the weather" · "what's on my calendar"
+- "open YouTube" · "put on Netflix" · "close the app"
 
 ## How it's built
 

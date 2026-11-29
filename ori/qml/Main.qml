@@ -12,7 +12,7 @@ Window {
     color: Theme.bg
     Behavior on color { ColorAnimation { duration: 600 } }
 
-    readonly property var pageOrder: ["clock", "music", "lyrics", "rooms", "calendar", "today"]
+    readonly property var pageOrder: ["clock", "music", "lyrics", "rooms", "watch", "calendar", "today"]
     property bool dockVisible: true
 
     function stepPage(dir) {
@@ -23,7 +23,7 @@ Window {
     }
     function poke() { dockVisible = true; dockTimer.restart() }
     function pageItem(name) {
-        return ({ clock: clockPage, music: musicPage, lyrics: lyricsPage, rooms: roomsPage, calendar: calendarPage, today: todayPage })[name]
+        return ({ clock: clockPage, music: musicPage, lyrics: lyricsPage, rooms: roomsPage, watch: watchPage, calendar: calendarPage, today: todayPage })[name]
     }
 
     // Dock hides itself on the full-screen pages (clock, lyrics) after a while.
@@ -64,6 +64,7 @@ Window {
         PageSlot { name: "music";  MusicPage { id: musicPage; anchors.fill: parent } }
         PageSlot { name: "lyrics"; LyricsPage { id: lyricsPage; anchors.fill: parent; active: ori.page === "lyrics" } }
         PageSlot { name: "rooms";  RoomsPage { id: roomsPage; anchors.fill: parent } }
+        PageSlot { name: "watch"; WatchPage { id: watchPage; anchors.fill: parent } }
         PageSlot { name: "calendar"; CalendarPage { id: calendarPage; anchors.fill: parent } }
         PageSlot { name: "today";  TodayPage { id: todayPage; anchors.fill: parent } }
 

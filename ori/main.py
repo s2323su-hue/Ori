@@ -16,6 +16,7 @@ from .core.commands import Dispatcher
 from .core.ipc import IPCClient, IPCServer
 from .core.net import NetworkMonitor
 from .services.alarms import AlarmService
+from .services.apps import AppService
 from .services.calendar import CalendarService
 from .services.encoders import EncoderService
 from .services.lyrics import LyricsService
@@ -25,7 +26,7 @@ from .services.volume import VolumeService
 from .services.weather import WeatherService
 
 HERE = Path(__file__).resolve().parent
-PAGES = ["clock", "music", "lyrics", "rooms", "calendar", "today"]
+PAGES = ["clock", "music", "lyrics", "rooms", "watch", "calendar", "today"]
 
 
 def main():
@@ -57,6 +58,7 @@ def main():
     rooms = TuyaService(cfg["tuya"], net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))
+    apps = AppService(cfg["apps"])
     knobs = EncoderService(cfg["encoders"]["port"], cfg["encoders"]["baud"])
     voice = IPCClient(config.RUNTIME_DIR / "ori-voice.sock", timeout=2)
 
@@ -105,6 +107,13 @@ def main():
     volume.changed.connect(on_volume)
     bridge.set("volume", volume.level)
 
+    def on_app(name):
+        bridge.set("app", name)
+        if name:
+            spotify.pause()
+    apps.changed.connect(on_app)
+    bridge.set("appsStatus", apps.status())
+
     # ---------- knobs ----------
     step = int(cfg["encoders"].get("volume_step", 3))
 
@@ -115,6 +124,9 @@ def main():
             bridge.knob.emit(k, "turn", direction)
 
     def on_press(k):
+        if k == 1 and apps.current:
+            apps.close()          # knob 1 always brings Ori back from a video app
+            return
         if bridge._ringing:
             alarms.snooze() if k in (1, 2) else alarms.dismiss()
             return
@@ -173,6 +185,8 @@ def main():
     r("timer.start", lambda seconds, label="": alarms.start_timer(seconds, label))
     r("timer.cancel", lambda id="": alarms.cancel_timer(id))
 
+    r("app.open", lambda name: apps.open(name))
+    r("app.close", apps.close)
     r("weather.now", weather.describe)
     r("calendar.today", calendar.today_summary)
     r("calendar.refresh", calendar.refresh)

@@ -5,7 +5,7 @@ import "."
 Item {
     id: dock
     property var pages: []
-    readonly property var labels: ({ clock: "Clock", music: "Music", lyrics: "Lyrics", rooms: "Rooms", calendar: "Calendar", today: "Today" })
+    readonly property var labels: ({ clock: "Clock", music: "Music", lyrics: "Lyrics", rooms: "Rooms", watch: "Watch", calendar: "Calendar", today: "Today" })
     signal picked(string name)
     width: row.width + 16
     height: 68

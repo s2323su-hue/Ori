@@ -68,6 +68,10 @@ DEFAULTS = {
         "space_id": "65339963",
         "refresh_seconds": 120,
     },
+    "apps": {
+        "zoom": 1.0,              # Chromium page zoom for the Watch apps
+        "user_agent": "",         # set if a service says the browser isn't supported
+    },
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3},
     "audio": {"alarm_sound": "", "volume_max": 100},   # up to 150 boosts past 100% (can distort)
     "lyrics": {"line_seconds": 3.2, "chaos": 1.0},

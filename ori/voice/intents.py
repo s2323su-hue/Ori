@@ -14,7 +14,7 @@ NUMBER_WORDS = {
 DAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
 PAGES = {"clock": "clock", "time": "clock", "music": "music", "spotify": "music", "now playing": "music",
          "lyrics": "lyrics", "rooms": "rooms", "lights": "rooms", "calendar": "calendar", "month": "calendar", "today": "today",
-         "alarms": "today", "agenda": "today"}
+         "alarms": "today", "agenda": "today", "watch": "watch", "tv": "watch"}
 
 
 def _num(word):
@@ -190,6 +190,13 @@ def _(m, t): return "weather.now", {}
 
 @rule(r"(what('s| is)|anything) (on )?(my )?(calendar|schedule|agenda)|what do i have today|my day look")
 def _(m, t): return "calendar.today", {}
+
+# ---------- video apps ----------
+@rule(r"^(open|launch|start|put on|watch)( the)? (youtube|netflix|disney ?plus|disney\+?)( app)?$")
+def _(m, t): return "app.open", {"name": m.group(3)}
+
+@rule(r"^(close|exit|quit|stop)( the)? (youtube|netflix|disney ?plus|disney|app|video)$")
+def _(m, t): return "app.close", {}
 
 # ---------- screen ----------
 @rule(r"^(show|open|go to)( the| my)? (.+?)( page| screen)?$")
