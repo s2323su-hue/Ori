@@ -73,7 +73,7 @@ DEFAULTS = {
         "user_agent": "",         # set if a service says the browser isn't supported
         "extra_flags": [],        # extra Chromium flags, e.g. ["--disable-gpu"]
         "youtube_touchpad": False,
-        "swipe_px": 120,          # finger travel per move when swiping in YouTube
+        "swipe_px": 70,           # finger travel per move when swiping in YouTube (smaller = faster)
         "max_width": 1280,        # video quality cap, so the Pi can keep up
         "max_height": 720,        #   (raise to 1920 x 1080 to try full HD)
         "max_fps": 30,  # swipe/tap remote on YouTube instead of tapping tiles directly

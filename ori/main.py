@@ -142,7 +142,7 @@ def main():
             spotify.pause()
     apps.changed.connect(on_app)
     bridge.set("appsStatus", {**apps.status(), "touchpad": bool(cfg["apps"].get("youtube_touchpad", False)),
-                              "swipe_px": int(cfg["apps"].get("swipe_px", 120)),
+                              "swipe_px": int(cfg["apps"].get("swipe_px", 70)),
                               "max_width": int(cfg["apps"].get("max_width", 1280)),
                               "max_height": int(cfg["apps"].get("max_height", 720)),
                               "max_fps": int(cfg["apps"].get("max_fps", 30))})

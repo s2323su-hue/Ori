@@ -165,17 +165,28 @@ Item {
     // leaves plain taps alone so they still click tiles.
     readonly property string swipeScript: "(function(){if(window.__oriSwipe)return;window.__oriSwipe=true;" +
         "try{document.documentElement.style.touchAction='none';}catch(e){}" +
-        "var S=" + (ori.appsStatus.swipe_px || 120) + ",lx=0,ly=0,down=false,moved=false;" +
+        "var S=" + (ori.appsStatus.swipe_px || 70) + ",lx=0,ly=0,down=false,moved=false,axis=null,vx=0,vy=0,lt=0,glide=null;" +
         "function key(k,c){var t=document.activeElement||document.body;['keydown','keyup'].forEach(function(type){" +
         "var e=new KeyboardEvent(type,{key:k,code:k,bubbles:true,cancelable:true});" +
         "Object.defineProperty(e,'keyCode',{get:function(){return c}});Object.defineProperty(e,'which',{get:function(){return c}});" +
         "t.dispatchEvent(e);});}" +
-        "window.addEventListener('pointerdown',function(e){down=true;moved=false;lx=e.clientX;ly=e.clientY;},true);" +
-        "window.addEventListener('pointermove',function(e){if(!down)return;var dx=e.clientX-lx,dy=e.clientY-ly;" +
-        "if(Math.abs(dy)>=S&&Math.abs(dy)>=Math.abs(dx)){key(dy<0?'ArrowDown':'ArrowUp',dy<0?40:38);lx=e.clientX;ly=e.clientY;moved=true;}" +
-        "else if(Math.abs(dx)>=S){key(dx<0?'ArrowRight':'ArrowLeft',dx<0?39:37);lx=e.clientX;ly=e.clientY;moved=true;}},true);" +
-        "function end(e){down=false;if(moved){e.stopPropagation();e.preventDefault();}}" +
-        "window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',function(){down=false;},true);" +
+        "function step(dir){if(dir==='u')key('ArrowUp',38);else if(dir==='d')key('ArrowDown',40);else if(dir==='l')key('ArrowLeft',37);else key('ArrowRight',39);}" +
+        // finger down: stop any glide, start tracking
+        "window.addEventListener('pointerdown',function(e){if(glide){clearTimeout(glide);glide=null;}" +
+        "down=true;moved=false;axis=null;vx=vy=0;lx=e.clientX;ly=e.clientY;lt=e.timeStamp;},true);" +
+        // finger moves: one step per S px along the locked axis; remember the speed
+        "window.addEventListener('pointermove',function(e){if(!down)return;var dx=e.clientX-lx,dy=e.clientY-ly,dt=Math.max(1,e.timeStamp-lt);" +
+        "vx=0.6*vx+0.4*(dx/dt);vy=0.6*vy+0.4*(dy/dt);" +
+        "if(!axis&&(Math.abs(dx)>18||Math.abs(dy)>18))axis=Math.abs(dy)>=Math.abs(dx)?'v':'h';" +
+        "if(axis==='v'&&Math.abs(dy)>=S){step(dy<0?'d':'u');ly=e.clientY;lx=e.clientX;moved=true;}" +
+        "else if(axis==='h'&&Math.abs(dx)>=S){step(dx<0?'r':'l');lx=e.clientX;ly=e.clientY;moved=true;}" +
+        "lt=e.timeStamp;},true);" +
+        // finger up: a fast flick keeps gliding a few more steps, slowing down
+        "window.addEventListener('pointerup',function(e){down=false;var v=axis==='v'?vy:vx;" +
+        "if(axis&&Math.abs(v)>0.5){var n=Math.min(8,Math.round(Math.abs(v)*3)),dir=axis==='v'?(v<0?'d':'u'):(v<0?'r':'l'),gap=60;" +
+        "moved=true;var go=function(){if(n--<=0){glide=null;return;}step(dir);gap*=1.25;glide=setTimeout(go,gap);};glide=setTimeout(go,gap);}" +
+        "if(moved){e.stopPropagation();e.preventDefault();}},true);" +
+        "window.addEventListener('pointercancel',function(){down=false;},true);" +
         "window.addEventListener('click',function(e){if(moved){e.stopPropagation();e.preventDefault();moved=false;}},true);" +
         "})()"
     // (Re)install it whenever YouTube is open; it does nothing if already there.
