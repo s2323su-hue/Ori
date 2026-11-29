@@ -86,6 +86,10 @@ Item {
                                  : layout === "plain" ? Math.min(640, width * 0.52)
                                  : Math.min(820, width * 0.66)
     FontMetrics { id: fm; font.family: Theme.posterFont; font.pixelSize: 100 }
+    // Letter shapes measured at 100 px; rows scale these to their own size. (Measuring
+    // at the row's size went stale: the size isn't known yet when a row is created.)
+    function tight100(t) { return fm.tightBoundingRect(t && t.length ? t : "A") }
+    readonly property real ascent100: fm.ascent
     function sizeFor(row) {
         var adv = Math.max(1, fm.advanceWidth(row))
         var max = layout === "collage" ? 150 : layout === "corner" ? 120 : 220
@@ -198,10 +202,11 @@ Item {
         readonly property real size: r.host.layout === "plain" ? r.host.plainSize : r.host.sizeFor(row) * r.host.fillScale
         readonly property real stroke: Math.max(3, size * 0.045)
         FontMetrics { id: rfm; font.family: Theme.posterFont; font.pixelSize: r.size; font.letterSpacing: r.host.layout === "plain" ? 0 : r.size * 0.01 }
-        readonly property rect tight: rfm.tightBoundingRect(row.length ? row : "A")
-        readonly property real glyphTop: rfm.ascent + tight.y
+        readonly property rect t100: r.host.tight100(row)
+        readonly property real k: size / 100
+        readonly property real glyphTop: (r.host.ascent100 + t100.y) * k     // Text top -> top of the capitals
         width: r.host.layout === "plain" ? Math.min(r.host.blockW, wordsRow.implicitWidth) : r.host.blockW
-        height: tight.height + size * (r.host.layout === "plain" ? 0.16 : 0.08)
+        height: t100.height * k + size * (r.host.layout === "plain" ? 0.16 : 0.1)
         readonly property real offsetX: r.host.layout === "plain" || r.host.leftAligned ? 0 : Math.max(0, (width - wordsRow.implicitWidth) / 2)
 
         Row {

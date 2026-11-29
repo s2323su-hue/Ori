@@ -161,8 +161,9 @@ Item {
     Rectangle { id: cutFlash; anchors.fill: parent; color: "#000000"; opacity: 0 }
 
     // Camera moves: a new framing (zoom + position) eased in over several seconds.
+    readonly property bool moving: ori.lyricsTuning.backdrop_motion === true   // off: the background stays still
     function shot(cut) {
-        if (backdrop === "plain") { move.stop(); camera.scale = 1; camera.x = 0; camera.y = 0; return }
+        if (backdrop === "plain" || !moving) { move.stop(); camera.scale = 1; camera.x = 0; camera.y = 0; return }
         var s = isScene ? 1.05 + Math.random() * 0.2 : 1.08 + Math.random() * 0.32
         var maxX = (s - 1) * width / 2, maxY = (s - 1) * height / 2
         var tx = (Math.random() * 2 - 1) * maxX, ty = (Math.random() * 2 - 1) * maxY
