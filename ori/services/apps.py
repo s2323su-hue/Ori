@@ -73,7 +73,7 @@ class AppService(QObject):
         cmd = [
             self.browser,
             f"--app={url}",
-            "--start-fullscreen" if self.cfg.get("chromium_fullscreen", False) else "--start-maximized",
+            "--start-fullscreen" if self.cfg.get("chromium_fullscreen", True) else "--start-maximized",
             f"--user-data-dir={self.profile}",
             "--ozone-platform=wayland",
             "--enable-features=UseOzonePlatform",
@@ -137,6 +137,10 @@ class AppService(QObject):
             log.warning("no on-screen keyboard installed (sudo apt install wvkbd)")
 
     def toggle_keyboard(self):
+        """Knob 2 in Chromium: leave/enter full-screen (F11) so an on-screen keyboard
+        isn't covered, and make sure a keyboard is available."""
+        if self.current != "signin" and self.cfg.get("chromium_fullscreen", True) and shutil.which("wtype"):
+            subprocess.run(["wtype", "-k", "F11"], timeout=5, check=False)
         if subprocess.run(["pgrep", "-x", "squeekboard"], capture_output=True).returncode == 0:
             return ""    # Squeekboard shows itself when you tap a text box
         if self._kb is None or self._kb.poll() is not None:
