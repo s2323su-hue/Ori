@@ -77,7 +77,9 @@ DEFAULTS = {
         "max_width": 1280,        # video quality cap, so the Pi can keep up
         "max_height": 720,        #   (raise to 1920 x 1080 to try full HD)
         "max_fps": 30,  # swipe/tap remote on YouTube instead of tapping tiles directly
-        "chromium": [],           # apps to open in full-screen Chromium instead, e.g. ["netflix"]
+        # Apps opened in full-screen Chromium instead of inside Ori. Netflix and Disney+
+        # need "protected content" (Widevine), which only real Chromium has here.
+        "chromium": ["netflix", "disney"],
     },
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3,
                  "clicks_per_step": 2},   # knobs 1 and 2: clicks needed per move (1 = most sensitive)
