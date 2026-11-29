@@ -147,11 +147,11 @@ Item {
             Item {
                 width: parent.width - 120; height: 40
                 Rectangle { id: volBar; anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 10; radius: 5; color: Theme.track }
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: volBar.width * ori.volume / 100; height: 10; radius: 5; color: Theme.ink
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: volBar.width * Math.min(1, ori.volume / ori.volumeMax); height: 10; radius: 5; color: Theme.ink
                     Behavior on width { NumberAnimation { duration: 160 } } }
                 MouseArea {
                     anchors.fill: parent
-                    function apply(x) { ori.run("volume.set", { level: Math.round(100 * Math.max(0, Math.min(1, x / volBar.width))) }) }
+                    function apply(x) { ori.run("volume.set", { level: Math.round(ori.volumeMax * Math.max(0, Math.min(1, x / volBar.width))) }) }
                     onPressed: function(m) { apply(m.x) }
                     onPositionChanged: function(m) { apply(m.x) }
                 }

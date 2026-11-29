@@ -59,6 +59,7 @@ class Bridge(QObject):
     mutedChanged = Signal()
     muted = _prop(bool, "_muted", mutedChanged)
 
+    volumeMax = Property(int, lambda self: int(self.cfg["audio"].get("volume_max", 100)), constant=True)
     voiceChanged = Signal()
     voice = _prop("QVariantMap", "_voice", voiceChanged)
     knobsChanged = Signal()

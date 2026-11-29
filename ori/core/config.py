@@ -69,7 +69,7 @@ DEFAULTS = {
         "refresh_seconds": 120,
     },
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3},
-    "audio": {"alarm_sound": "", "volume_max": 100},
+    "audio": {"alarm_sound": "", "volume_max": 100},   # up to 150 boosts past 100% (can distort)
     "lyrics": {"line_seconds": 3.2, "chaos": 1.0},
     "voice": {
         "enabled": True,

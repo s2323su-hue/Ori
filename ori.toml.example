@@ -31,5 +31,8 @@ wake_threshold = 0.5
 port = "/dev/ttyUSB0"
 volume_step = 3
 
+[audio]
+volume_max = 100        # raise to 130-150 to let the volume knob boost past 100% (may distort at the top)
+
 [logging]
 debug = false

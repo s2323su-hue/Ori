@@ -26,7 +26,7 @@ Item {
         x: 124; anchors.verticalCenter: parent.verticalCenter
         width: parent.width - 200; height: 10; radius: 5; color: Theme.track
         Rectangle {
-            width: parent.width * (ori.muted ? 0 : ori.volume / 100); height: parent.height; radius: 5; color: Theme.ink
+            width: parent.width * (ori.muted ? 0 : Math.min(1, ori.volume / ori.volumeMax)); height: parent.height; radius: 5; color: Theme.ink
             Behavior on width { NumberAnimation { duration: 120 } }
         }
     }
