@@ -7,6 +7,12 @@ from concurrent.futures import Future
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 
+# YouTube's TV version (youtube.com/tv) only opens for TV-like browsers. It signs in
+# by scanning a QR code / entering a code on your phone, so there's no Google
+# password typed into Ori (Google blocks that in built-in browsers).
+YOUTUBE_TV_UA = ("Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 "
+                 "LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)")
+
 # Netflix and Disney+ are happiest when the browser says it's a Chromebook.
 CHROMEOS_UA = ("Mozilla/5.0 (X11; CrOS aarch64 15917.71.0) AppleWebKit/537.36 "
                "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
@@ -88,6 +94,7 @@ class Bridge(QObject):
 
     # ---- one-shot signals for QML ----
     knob = Signal(int, str, int)        # knob, "turn"|"press"|"hold", direction
+    webKey = Signal(str)                # remote-control key for the open video app
     volumeTouched = Signal()            # show the volume pill
     toast = Signal(str)                 # small message at the top
     powerMenu = Signal()

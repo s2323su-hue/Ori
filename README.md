@@ -62,7 +62,7 @@ There are seven pages: **Clock · Music · Lyrics · Rooms · Watch · Calendar 
 
   Press knob 2 to put a blurred album-art backdrop behind the lyrics. Tap to play or pause, and long-press to go back to Music. Voice: "collage lyrics", "change the lyrics style".
 - **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.
-- **Watch** plays Netflix and Disney+ inside Ori, and opens YouTube in full-screen Chromium (Google blocks signing in from built-in browsers, so YouTube needs a real one). Touch works in all three. To come back: press **knob 1**, say "close YouTube", or (inside Ori) tap the **‹ Ori** pill top-left. Knob 3 still controls the volume, and music pauses when a video starts. Set up once with `bash ~/ori-next/ori/tools/setup_watch.sh`, then sign in to each; they remember you. Ori's on-screen keyboard slides up when you tap a text box (or use the ⌨ button top-right); for long passwords you can type from your laptop with `ori-type` over SSH. On a Pi, Netflix and Disney+ usually play in SD/720p. To change which apps use Chromium, set `chromium = [...]` under `[apps]` in `ori.toml` (e.g. `chromium = []` keeps YouTube inside Ori too, signed out).
+- **Watch** plays YouTube, Netflix and Disney+ inside Ori. YouTube opens in its TV version: choose **Sign in** and scan the QR code (or enter the code at youtube.com/activate) on your phone; no password is typed on Ori. Touch works, and in a video app the knobs act like a TV remote: knob 1 turns up/down, knob 2 turns left/right, press knob 2 to select, hold knob 2 to go back. **Press knob 1** (or say "close YouTube", or tap the **‹ Ori** pill top-left) to come back to Ori. Knob 3 still controls the volume, and music pauses when a video starts. Set up once with `bash ~/ori-next/ori/tools/setup_watch.sh`, then sign in to each; they remember you. Ori's on-screen keyboard slides up when you tap a text box (or use the ⌨ button top-right); for long passwords you can type from your laptop with `ori-type` over SSH. On a Pi, Netflix and Disney+ usually play in SD/720p. To open an app in full-screen Chromium instead, set e.g. `chromium = ["netflix"]` under `[apps]` in `ori.toml`.
 - **Calendar** shows a full month with coloured dots for each day's events. Tap a day to list its events, and swipe up or down on the grid (or use the arrows) to change month.
 - **Today** shows the next three days of your calendar on the left and alarms and timers on the right. Tap **+** to add an alarm, or tap an existing alarm to edit it.
 
@@ -75,7 +75,7 @@ By default, dark mode turns on from 19:00 to 07:00. You can change these times o
 | Knob | Turn | Press | Hold |
 |---|---|---|---|
 | 1 | next / previous page | go to Clock (closes a video app) | — |
-| 2 | page control: palette · seek · lyric style · light brightness · pick a Watch app · month · scroll agenda | page action: light/dark · next song · album-art backdrop · all lights on/off · open the Watch app · back to today · refresh calendar | — |
+| 2 | page control (in a video app: left/right; press = select, hold = back): palette · seek · lyric style · light brightness · pick a Watch app · month · scroll agenda | page action: light/dark · next song · album-art backdrop · all lights on/off · open the Watch app · back to today · refresh calendar | — |
 | 3 | volume | play / pause | talk to Ori |
 | 1 + 2 | | | 3 s: power menu |
 

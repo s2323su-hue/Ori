@@ -10,7 +10,7 @@ from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QFontDatabase, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .bridge import CHROMEOS_UA, Bridge
+from .bridge import CHROMEOS_UA, YOUTUBE_TV_UA, Bridge
 from .core import config, log as logsetup
 from .core.commands import Dispatcher
 from .core.ipc import IPCClient, IPCServer
@@ -130,7 +130,8 @@ def main():
     bridge.set("volume", volume.level)
 
     def on_app(name, mode, url):
-        ua = cfg["apps"].get(name + "_agent") or cfg["apps"].get("user_agent") or CHROMEOS_UA
+        ua = cfg["apps"].get(name + "_agent") or (YOUTUBE_TV_UA if name == "youtube" else "") \
+            or cfg["apps"].get("user_agent") or CHROMEOS_UA
         bridge.set("webAgent", ua)      # set before the page loads
         bridge.set("appUrl", url)
         bridge.set("appMode", mode)
@@ -147,7 +148,10 @@ def main():
         if k == 3:
             volume.step(direction * step)
         elif apps.current:
-            return   # in a video app only knob 3 (volume) and knob 1 press (back) do anything
+            if bridge._appMode == "builtin":
+                # Knobs as a TV remote: knob 1 = up/down, knob 2 = left/right.
+                bridge.webKey.emit(("Down" if direction > 0 else "Up") if k == 1 else ("Right" if direction > 0 else "Left"))
+            return
         else:
             bridge.knob.emit(k, "turn", direction)
 
@@ -156,6 +160,8 @@ def main():
             apps.close()          # knob 1 always brings Ori back from a video app
             return
         if apps.current:
+            if k == 2 and bridge._appMode == "builtin":
+                bridge.webKey.emit("Enter")       # select, like OK on a remote
             return
         if bridge._ringing:
             alarms.snooze() if k in (1, 2) else alarms.dismiss()
@@ -166,6 +172,9 @@ def main():
             bridge.knob.emit(k, "press", 0)
 
     def on_hold(k):
+        if k == 2 and apps.current and bridge._appMode == "builtin":
+            bridge.webKey.emit("Back")            # hold knob 2 = back inside the app
+            return
         if k == 3:
             if bridge._ringing:
                 alarms.dismiss()

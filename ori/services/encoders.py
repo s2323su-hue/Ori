@@ -97,6 +97,6 @@ class EncoderService(QObject):
                 continue
             for knob, started in down.items():
                 # knobs 1 and 2 wait a moment in case the other joins for the combo
-                if knob not in self._held and now - started >= HOLD_S and knob == 3:
+                if knob not in self._held and now - started >= HOLD_S and knob in (2, 3):
                     self._held.add(knob)
                     self.hold.emit(knob)

@@ -50,6 +50,29 @@ Item {
         }
     }
 
+    // ---------- knobs as a remote ----------
+    // Key presses are made inside the page with JavaScript (the TV apps listen for
+    // these), rather than as fake system key events, which crashed Ori.
+    readonly property var keyCodes: ({
+        Up: ["ArrowUp", 38], Down: ["ArrowDown", 40], Left: ["ArrowLeft", 37], Right: ["ArrowRight", 39],
+        Enter: ["Enter", 13], Back: ["Escape", 27]
+    })
+    function remote(name) {
+        var k = keyCodes[name]
+        if (!k || !view) return
+        var js = "(function(){var t=document.activeElement||document.body;" +
+            "['keydown','keyup'].forEach(function(type){" +
+            "var e=new KeyboardEvent(type,{key:'" + k[0] + "',code:'" + k[0] + "',bubbles:true,cancelable:true});" +
+            "Object.defineProperty(e,'keyCode',{get:function(){return " + k[1] + "}});" +
+            "Object.defineProperty(e,'which',{get:function(){return " + k[1] + "}});" +
+            "t.dispatchEvent(e);});})()"
+        view.runJavaScript(js)
+    }
+    Connections {
+        target: ori
+        function onWebKey(name) { if (player.open) player.remote(name) }
+    }
+
     // ---------- keyboard ----------
     property var view: null
     property bool typing: false          // a text box on the page has focus

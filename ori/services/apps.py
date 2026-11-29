@@ -23,7 +23,7 @@ from ..core.config import DATA_DIR, STATE_DIR
 log = logging.getLogger("apps")
 
 APPS = {
-    "youtube": {"name": "YouTube", "url": "https://m.youtube.com/"},
+    "youtube": {"name": "YouTube", "url": "https://www.youtube.com/tv"},
     "netflix": {"name": "Netflix", "url": "https://www.netflix.com/browse"},
     "disney":  {"name": "Disney+", "url": "https://www.disneyplus.com/home"},
 }
