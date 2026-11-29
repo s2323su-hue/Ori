@@ -57,6 +57,7 @@ watch {"app": "youtube"|"netflix"|"disney plus"} | close_app
 show_page {"page": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"tasks"|"alarms"|"focus"}
 focus {"action": "start"|"stop"|"break"|"garden"}
 screen {"mode": "dark"|"light"|"night"|"day"}
+bass {"change": "more"|"less"|"on"|"off"} - the music equaliser
 chat {"say": one short, warm sentence} - ONLY for general questions and small talk none of the skills above can answer
 
 Never make up the user's plans, tasks, alarms or music: use the skill. If they want a song idea, pick a real one and use music_play.
@@ -172,6 +173,9 @@ class Voice:
         self.tts = Speaker(cfg)
         from .speaker_id import VoiceID
         self.vid = VoiceID(cfg)
+        from .eq import Equaliser
+        self.eq = Equaliser(cfg)
+        self.eq.start()
         log.info("ready")
 
         # Little socket so the display can say "talk now" / "cancel".
@@ -191,7 +195,9 @@ class Voice:
                 self.own_audio = False
             n += 1
             if self.cfg.get("echo_cancel", True) and (n % 5 == 0 or self.own_audio and n % 2 == 0):
-                moved = aec.keep_streams_on_canceller()
+                if self.eq.bass > 0 and not self.eq.on and n % 30 == 0:
+                    self.eq.start()   # it stopped (PipeWire restarted?): bring it back
+                moved = aec.keep_streams_on_canceller(eq=self.eq.on)
                 if moved:
                     log.info("moved %s onto the echo canceller so Ori can hear over it", ", ".join(moved))
             time.sleep(2)
@@ -492,6 +498,11 @@ class Voice:
             name, args = hit
             if name == "noop":
                 return "", False
+            if name.startswith("eq."):
+                say = self.eq.handle(name[3:], args.get("db"))
+                from . import aec
+                aec.keep_streams_on_canceller(eq=self.eq.on)
+                return say, False
             if name == "music.pause" and self._alarm_ringing():
                 return "", False   # "stop" silenced the alarm instead of the music
             reply = self.ui.command(name, **args)
@@ -612,6 +623,9 @@ class Voice:
                       else ("ui.night", {"mode": "off"}) if str(f.get("mode")) == "day"
                       else ("ui.theme", {"mode": "dark" if str(f.get("mode")) == "dark" else "light"}),
         })
+        if act == "bass":
+            change = str(f.get("change", "more")).lower()
+            return self.eq.handle(change if change in ("more", "less", "on", "off") else "more")
         try:
             name, args = table[act]()
         except (KeyError, ValueError, TypeError):
@@ -851,7 +865,7 @@ def main():
         log.info("voice disabled in config; exiting")
         return 0
     from . import aec
-    aec.setup(cfg["voice"])
+    aec.setup(cfg["voice"], cfg["audio"].get("start_volume", 0))
     Voice(cfg["voice"]).run()
 
 

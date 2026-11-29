@@ -58,29 +58,47 @@ def _player_streams():
         for x in json.loads(_pactl("-f", "json", "list", "sink-inputs").stdout or "[]"):
             props = x.get("properties", {})
             label = " ".join(str(props.get(k, "")) for k in ("node.name", "media.name", "application.name")).lower()
-            if any(w in label for w in ("echo", "aec", "loopback")) or props.get("node.virtual") == "true":
+            if any(w in label for w in ("echo", "aec", "loopback", "ori_eq", "ori music eq")) \
+                    or props.get("node.virtual") == "true":
                 continue
-            out.append((str(x["index"]), sinks.get(str(x.get("sink")), ""), props.get("application.name", "?")))
+            binary = str(props.get("application.process.binary", "")).lower()
+            is_ori = "paplay" in binary or "paplay" in label or "sox" in binary
+            out.append((str(x["index"]), sinks.get(str(x.get("sink")), ""), props.get("application.name", "?"), is_ori))
         return out
     except Exception:
         return []
 
 
-def keep_streams_on_canceller():
+def keep_streams_on_canceller(eq=False):
     """Players that start later (Spotify, Chromium) sometimes pick the speakers directly,
-    which the canceller can't hear. Move them back. Returns the names of moved players."""
+    which the canceller can't hear. Move them back; with the equaliser on, music goes
+    through it (it feeds the canceller) and Ori's own voice doesn't. Returns moved players."""
     moved = []
-    if SPEAKER not in _names("sinks"):
+    sinks = _names("sinks")
+    if SPEAKER not in sinks:
         return moved
-    for sid, sink, app in _player_streams():
-        if sink and sink != SPEAKER:
-            if _pactl("move-sink-input", sid, SPEAKER).returncode == 0:
-                moved.append(app)
+    eq = eq and "ori_eq" in sinks
+    for sid, sink, app, is_ori in _player_streams():
+        want = "ori_eq" if eq and not is_ori else SPEAKER
+        if sink and sink != want:
+            if _pactl("move-sink-input", sid, want).returncode == 0:
+                moved.append(f"{app} -> {want}")
     return moved
 
 
-def setup(cfg):
-    """Make sure echo cancellation is running and Ori's sound goes through it. Never raises."""
+def _last_volume():
+    """The volume Ori's screen app last set (saved by the volume service)."""
+    try:
+        from ..core.config import STATE_DIR
+        return int((STATE_DIR / "volume").read_text().strip())
+    except (OSError, ValueError):
+        return 0
+
+
+def setup(cfg, start_volume=0):
+    """Make sure echo cancellation is running and Ori's sound goes through it. Never raises.
+    A newly made output starts at 100%, so it's set to start_volume (or the last volume)."""
+    fresh = False
     if not cfg.get("echo_cancel", True):
         return False
     try:
@@ -113,6 +131,7 @@ def setup(cfg):
                 log.warning("echo cancellation failed to load: %s", (res.stderr or res.stdout).strip())
                 return False
             log.info("echo cancellation on: %s + %s", mic, speaker)
+            fresh = True
         # Everything Ori plays must go through the canceller, or it can't remove it.
         _pactl("set-default-sink", SPEAKER)
         if mic:
@@ -124,6 +143,11 @@ def setup(cfg):
             # Ori's volume control turns ori_aec_speaker up and down; keep the real
             # speakers underneath at full so 100% in Ori really is loud.
             _pactl("set-sink-volume", speaker, "100%")
+        if fresh:
+            level = _last_volume() or int(start_volume or 0)
+            if level > 0:
+                _pactl("set-sink-volume", SPEAKER, f"{level}%")
+                log.info("volume set to %d%%", level)
         return True
     except Exception as exc:
         log.warning("echo cancellation setup failed: %s", exc)

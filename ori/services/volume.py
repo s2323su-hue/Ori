@@ -59,5 +59,11 @@ class VolumeService(QObject):
                 target, self._target = self._target, None
             try:
                 subprocess.run(["wpctl", "set-volume", SINK, f"{target / 100:.2f}"], timeout=3, check=False)
+                try:   # remembered, so a rebuilt output (voice service restart) comes back at this level
+                    from ..core.config import STATE_DIR
+                    STATE_DIR.mkdir(parents=True, exist_ok=True)
+                    (STATE_DIR / "volume").write_text(str(int(target)))
+                except OSError:
+                    pass
             except Exception as exc:
                 log.warning("set volume failed: %s", exc)

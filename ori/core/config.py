@@ -95,7 +95,7 @@ DEFAULTS = {
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3,
                  "clicks_per_step": 2},   # knobs 1 and 2: clicks needed per move (1 = most sensitive)
     "audio": {"alarm_sound": "", "volume_max": 100,
-              "start_volume": 80},   # volume Ori sets each time it starts (0 = leave it as it was)   # up to 150 boosts past 100% (can distort)
+              "start_volume": 80},   # volume Ori starts at (0 = leave it); volume_max up to 150 boosts past 100%
     "lyrics": {"line_seconds": 3.2, "chaos": 1.0, "style": "stage", "backdrop_motion": False},
     "voice": {
         "enabled": True,
@@ -109,7 +109,10 @@ DEFAULTS = {
         "busy_room_boost": 0.2,      # how much clearer "Hey Ori" must be while a TV or music is on
         "ignore_background": True,   # after a false wake-up, stay quiet instead of answering the TV
         "mic_source": "ori_aec_mic",
-        "echo_cancel": True,         # Ori sets up echo cancellation itself so it can hear you over music
+        "echo_cancel": True,
+        "eq": True,                  # bass-heavy equaliser for music (not Ori's voice)
+        "eq_bass": 8,                # dB of bass boost to start with; "more/less bass" changes it
+        "eq_treble": 1.5,            # a little sparkle on top         # Ori sets up echo cancellation itself so it can hear you over music
         "wake_threshold_music": 0.35, # wake word sensitivity while Ori itself is playing music
         "whisper_model": "base.en",
         "piper_model": _pick(MODELS_DIR / "voices" / "en_US-lessac-medium.onnx", LEGACY / "voices" / "en_US-lessac-medium.onnx"),

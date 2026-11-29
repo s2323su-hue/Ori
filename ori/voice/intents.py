@@ -156,6 +156,21 @@ def _(m, t):
 @rule(r"^(turn )?shuffle (on|off)$|^(turn )?(on|off) shuffle$")
 def _(m, t): return "music.shuffle", {"on": "on" in (m.group(2) or m.group(4))}
 
+# ---------- equaliser ----------
+@rule(r"(bass boost|bass) (off|on)$|^(turn |switch )?(off|on) (the )?bass( boost)?$|^(normal|flat) (sound|eq|audio)$|^(no|remove the) bass( boost)?$")
+def _(m, t):
+    off = re.search(r"\b(off|normal|flat|no|remove)\b", t)
+    return ("eq.off", {}) if off else ("eq.on", {})
+
+@rule(r"(more|turn up the|boost the|increase the|crank the|pump up the) bass|bass(ier)? (up|louder)|^bass boost$")
+def _(m, t): return "eq.more", {}
+
+@rule(r"(less|turn down the|reduce the|lower the) bass|bass down")
+def _(m, t): return "eq.less", {}
+
+@rule(r"bass (to|at) (\d+)")
+def _(m, t): return "eq.set", {"db": int(m.group(2))}
+
 # ---------- volume ----------
 @rule(r"(turn|volume) (it )?(up|louder)|^louder$|volume up")
 def _(m, t): return "volume.up", {}
