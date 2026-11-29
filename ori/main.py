@@ -101,6 +101,9 @@ def main():
     rooms = TuyaService(cfg["tuya"], net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))
+    if int(cfg["audio"].get("start_volume", 0) or 0) > 0:
+        # A little later, so the echo canceller (made by the voice service) exists first.
+        QTimer.singleShot(8000, lambda: volume.set(int(cfg["audio"]["start_volume"])))
     apps = AppService(cfg["apps"], builtin_ok=web_ok)
     knobs = EncoderService(cfg["encoders"]["port"], cfg["encoders"]["baud"])
     voice = IPCClient(config.RUNTIME_DIR / "ori-voice.sock", timeout=2)
