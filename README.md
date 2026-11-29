@@ -88,7 +88,9 @@ When an alarm is ringing, press knob 1 or 2 to snooze it, or press knob 3 to sto
 
 ## Voice
 
-Say "Hey Ori", or hold knob 3. Ori records until you stop talking.
+Say "Hey Jarvis", or hold knob 3. Ori records until you stop talking.
+
+The wake word is set by `wake_word` under `[voice]`: `"hey_jarvis"` (default; openWakeWord's ready-made model, downloaded the first time), `"hey_ori"` (your own trained model), `"alexa"` or `"hey_mycroft"`.
 
 Ori handles music, volume, lights and scenes, alarms, timers, the time, the weather and your calendar ("what do I have today?", "am I free tomorrow?") straight away, without any AI. Music understands what you'd naturally say: "play my chill playlist", "shuffle my gym playlist", "play songs by Laufey", "play the album Folklore", "play Blinding Lights by the Weeknd", "play something chill", "play my liked songs". Ori looks through your own playlists first (so "chill" finds "chill vibes"), then searches Spotify.
 
@@ -96,7 +98,7 @@ Anything else goes to the language model on the Hailo-10H AI HAT, which either p
 
 **Hearing you over music.** Each time the voice service starts, Ori turns on echo cancellation itself: everything Ori plays (Spotify, its voice, videos) goes through the `ori_aec_speaker` output, and the canceller removes it from the ReSpeaker's `ori_aec_mic`, so Ori hears you rather than its own music. While Ori is playing, the wake word is a little more sensitive (`wake_threshold_music`, 0.4) and Ori pauses the music as soon as it starts listening. Holding knob 3 always works too. Set `echo_cancel = false` under `[voice]` to manage this yourself.
 
-**False wake-ups.** Only a human voice can wake Ori, "Hey Ori" has to score on two frames in a row, and when a TV or music makes the room louder than usual, the wake word has to be clearer. If Ori does wake up by mistake, it stays quiet when what it heard never paused or rambled on and wasn't a command. Tune under `[voice]`: `wake_threshold` (0.5; higher = harder to wake), `wake_frames` (2), `busy_room_boost` (0.2), `wake_vad` (0.5, 0 = off), `ignore_background`. The log shows the best wake score each minute and when the room counts as busy.
+**False wake-ups.** Only a human voice can wake Ori, the wake word has to score on two frames in a row, and when a TV or music makes the room louder than usual, the wake word has to be clearer. If Ori does wake up by mistake, it stays quiet when what it heard never paused or rambled on and wasn't a command. Tune under `[voice]`: `wake_threshold` (0.5; higher = harder to wake), `wake_frames` (2), `busy_room_boost` (0.2), `wake_vad` (0.5, 0 = off), `ignore_background`. The log shows the best wake score each minute and when the room counts as busy.
 
 To keep only the commands, set `use_ai_fallback = false` under `[voice]`. To turn voice off entirely, set `enabled = false`.
 

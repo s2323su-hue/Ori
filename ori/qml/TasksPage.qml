@@ -199,7 +199,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: ori.tasksStatus === "not_connected"
                 ? "Ori uses the Notion settings from your old app (see the README)."
-                : "Say \"Hey Ori, add … to my list\" or tap Add."
+                : "Say \"add … to my list\" or tap Add."
             font.family: Theme.uiFont; font.pixelSize: 18; color: Theme.muted
         }
     }

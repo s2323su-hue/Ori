@@ -99,6 +99,9 @@ DEFAULTS = {
     "voice": {
         "enabled": True,
         "wake_model": _pick(MODELS_DIR / "hey_ori.onnx", LEGACY / "hey_ori.onnx"),
+        # "hey_jarvis" (openWakeWord's ready-made model, very reliable) or "hey_ori" (your own model).
+        # Also available: "alexa", "hey_mycroft".
+        "wake_word": "hey_jarvis",
         "wake_threshold": 0.5,
         "wake_frames": 2,            # frames in a row "Hey Ori" must score (more = fewer false wake-ups)
         "wake_vad": 0.5,             # only a human voice can wake Ori (0 = off)

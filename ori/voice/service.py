@@ -185,8 +185,32 @@ class Voice:
                 self.own_audio = False
             time.sleep(2)
 
+    def _wake_path(self):
+        """wake_word = "hey_ori" uses your own model; anything else is one of openWakeWord's
+        ready-made ones ("hey_jarvis", "alexa", "hey_mycroft"), downloaded the first time."""
+        word = str(self.cfg.get("wake_word", "hey_ori")).strip().lower().replace(" ", "_")
+        if word in ("", "hey_ori", "ori"):
+            return Path(self.cfg["wake_model"])
+        import openwakeword
+        folder = Path(openwakeword.__file__).parent / "resources" / "models"
+        found = sorted(folder.glob(word + "_v*.onnx"))
+        if not found:
+            log.info("downloading the %s wake word…", word)
+            try:
+                from openwakeword.utils import download_models
+                download_models(model_names=[word])
+            except Exception as exc:
+                log.warning("couldn't download %s (%s); using Hey Ori", word, exc)
+                return Path(self.cfg["wake_model"])
+            found = sorted(folder.glob(word + "_v*.onnx"))
+        if not found:
+            log.warning("no wake word called %s; using Hey Ori", word)
+            return Path(self.cfg["wake_model"])
+        log.info("wake word: %s", found[-1].name)
+        return found[-1]
+
     def _load_wake(self):
-        path = Path(self.cfg["wake_model"])
+        path = self._wake_path()
         if not path.exists():
             log.warning("wake model %s not found; only knob 3 will start listening", path)
             return None

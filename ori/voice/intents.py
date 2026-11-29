@@ -30,7 +30,7 @@ def _clean(text):
     text = text.lower().strip()
     text = re.sub(r"\b(2d|2 d|to day|todays)\b", "today", text)
     text = re.sub(r"\b(2morrow|to morrow)\b", "tomorrow", text)
-    text = re.sub(r"^(hey |hi |ok |okay )?(ori|aury|ory|orie|oree)[,.!]?\s*", "", text)
+    text = re.sub(r"^(hey |hi |ok |okay )?(ori|aury|ory|orie|oree|jarvis|jervis|travis)[,.!]?\s*", "", text)
     text = re.sub(r"[^\w\s:'.%-]", " ", text)
     text = re.sub(r"\b(please|can you|could you|would you|for me|now)\b", " ", text)
     return re.sub(r"\s+", " ", text).strip(" .")
