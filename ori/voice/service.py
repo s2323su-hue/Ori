@@ -38,29 +38,44 @@ RATE = 16000
 FRAME = 1280                 # 80 ms, what openWakeWord expects
 log = logging.getLogger("voice")
 HERE = Path(__file__).resolve().parent.parent
-ROUTER_PROMPT = """You are Ori, a warm little smart speaker and display. Reply with ONE line of JSON and nothing else.
-If the user wants Ori to do something, reply {"do": ACTION, ...}. Actions:
-play {"query": text, "kind": "song"|"artist"|"album"|"playlist"|"liked"} (Spotify music; for a mood or genre use kind "playlist")
-pause | resume | next | previous | what_song | shuffle {"on": bool}
-volume {"level": 0-100} or {"change": "up"|"down"}
-lights {"on": bool} | device {"name": text, "on": bool} | scene {"name": text}
-alarm {"time": "HH:MM"} | timer {"minutes": number} | stop_alarm
-open_app {"name": "youtube"|"youtube tv"|"netflix"|"disney plus"} | close_app
-page {"name": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"alarms"|"focus"}
-calendar {"day": "today"|"tomorrow"} | weather | time
-add_task {"name": text} | finish_task {"name": text} | tasks (read the to-do list)
-focus {"action": "start"|"stop"|"break"} | dark_mode {"on": bool} | night_mode {"on": bool}
-Questions about their plans, schedule or day are calendar, never a made-up answer.
-If they ask what to listen to, choose a real song or playlist that fits and use play.
-Otherwise reply {"say": one short friendly sentence}. No markdown, no emoji.
+ROUTER_PROMPT = """You are the brain of Ori, a small smart speaker with a screen. For every message, first decide which ONE of Ori's skills fits best, then fill in its fields. Reply with ONE line of JSON, "skill" first, nothing else.
+
+Skills:
+music_play {"query": text, "kind": "song"|"artist"|"album"|"playlist"|"liked"} - play anything on Spotify; moods/genres/activities = kind "playlist"
+music_control {"action": "pause"|"resume"|"next"|"previous"|"shuffle_on"|"shuffle_off"}
+what_song - what's playing now
+volume {"level": 0-100} or {"change": "up"|"down"|"mute"}
+calendar {"day": "today"|"tomorrow"|"monday".."sunday"} - plans, schedule, events, meetings, free or busy
+tasks_read - to-do list, homework, what needs doing
+task_add {"name": text, "day": "today"|"tomorrow"|""} - remember to do something
+task_done {"name": text} - finished something on the list
+alarm_set {"time": "HH:MM" 24h} | alarm_next | alarm_stop
+timer {"minutes": number}
+weather | time | date
+lights {"on": true|false} | device {"name": text, "on": true|false} | scene {"name": text}
+watch {"app": "youtube"|"netflix"|"disney plus"} | close_app
+show_page {"page": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"tasks"|"alarms"|"focus"}
+focus {"action": "start"|"stop"|"break"|"garden"}
+screen {"mode": "dark"|"light"|"night"|"day"}
+chat {"say": one short, warm sentence} - ONLY for general questions and small talk none of the skills above can answer
+
+Never make up the user's plans, tasks, alarms or music: use the skill. If they want a song idea, pick a real one and use music_play.
 Examples:
-user: i need something to help me concentrate -> {"do": "play", "query": "deep focus", "kind": "playlist"}
-user: recommend me a song -> {"do": "play", "query": "Sunflower Post Malone", "kind": "song"}
-user: i'm bored let's watch something -> {"do": "open_app", "name": "youtube"}
-user: it's too loud -> {"do": "volume", "change": "down"}
-user: what's my plan for tomorrow -> {"do": "calendar", "day": "tomorrow"}
-user: wake me at quarter to seven -> {"do": "alarm", "time": "06:45"}
-user: how far is the moon -> {"say": "About 384,000 kilometres away, give or take."}"""
+what's my plan for tomorrow -> {"skill": "calendar", "day": "tomorrow"}
+am I doing anything on friday -> {"skill": "calendar", "day": "friday"}
+i need to focus -> {"skill": "music_play", "query": "deep focus", "kind": "playlist"}
+put something on for my run -> {"skill": "music_play", "query": "running", "kind": "playlist"}
+recommend me a song -> {"skill": "music_play", "query": "Sunflower Post Malone", "kind": "song"}
+this song is boring -> {"skill": "music_control", "action": "next"}
+it's way too loud -> {"skill": "volume", "change": "down"}
+do i have homework -> {"skill": "tasks_read"}
+don't let me forget to buy milk tomorrow -> {"skill": "task_add", "name": "Buy milk", "day": "tomorrow"}
+i handed in the essay -> {"skill": "task_done", "name": "essay"}
+get me up at quarter to seven -> {"skill": "alarm_set", "time": "06:45"}
+do i need an umbrella -> {"skill": "weather"}
+i'm bored -> {"skill": "watch", "app": "youtube"}
+it's bedtime -> {"skill": "screen", "mode": "night"}
+how far is the moon -> {"skill": "chat", "say": "About 384,000 kilometres away."}"""
 
 SYSTEM_PROMPT = (
     "You are Ori, a small, warm desk speaker made by Softline Studios. You are talking out loud, "
@@ -390,9 +405,12 @@ class Voice:
             data = json.loads(m.group(0))
         except ValueError:
             return None
-        if not isinstance(data, dict) or not isinstance(data.get("do"), str):
+        if not isinstance(data, dict):
             return None
-        return data["do"].strip().lower(), {k: v for k, v in data.items() if k != "do"}
+        act = data.get("skill") or data.get("do") or data.get("intent")
+        if not isinstance(act, str) or act.strip().lower() in ("chat", "say", "answer"):
+            return None
+        return act.strip().lower(), {k: v for k, v in data.items() if k not in ("skill", "do", "intent")}
 
     @staticmethod
     def _spoken(raw):
@@ -404,6 +422,7 @@ class Voice:
 
     def _run_action(self, act, f):
         b = lambda v: v if isinstance(v, bool) else str(v).lower() in ("true", "on", "yes", "1")
+        table_focus = lambda: ("focus." + (str(f.get("action")) if str(f.get("action")) in ("start", "stop", "break") else "start"), {})
         table = {
             "play": lambda: ("music.request", {"query": str(f.get("query", "")), "kind": str(f.get("kind", ""))}),
             "pause": lambda: ("music.pause", {}), "resume": lambda: ("music.play", {}),
@@ -419,16 +438,56 @@ class Voice:
             "stop_alarm": lambda: ("alarm.dismiss", {}),
             "open_app": lambda: ("app.open", {"name": str(f.get("name", "youtube"))}),
             "close_app": lambda: ("app.close", {}),
-            "page": lambda: ("ui.page", {"name": str(f.get("name", "clock"))}),
+            "page": lambda: ("ui.page", {"page": str(f.get("page") or f.get("name") or "clock")}),
             "calendar": lambda: ("calendar.day", {"offset": 1 if str(f.get("day")) == "tomorrow" else 0}),
             "add_task": lambda: ("tasks.add", {"name": str(f.get("name", ""))}),
             "finish_task": lambda: ("tasks.complete", {"name": str(f.get("name", ""))}),
             "tasks": lambda: ("tasks.list", {}),
             "weather": lambda: ("weather.now", {}), "time": lambda: ("time.now", {}),
-            "focus": lambda: ("focus." + (str(f.get("action")) if str(f.get("action")) in ("start", "stop", "break") else "start"), {}),
+            "focus": lambda: table_focus(),
             "dark_mode": lambda: ("ui.theme", {"mode": "dark" if b(f.get("on", True)) else "light"}),
             "night_mode": lambda: ("ui.night", {"mode": "on" if b(f.get("on", True)) else "off"}),
         }
+        def day_offset(word):
+            import datetime as _dt
+            w = str(word or "today").lower().strip()
+            if "after" in w:
+                return 2
+            if w in ("tomorrow", "tmr"):
+                return 1
+            names = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+            for i, n in enumerate(names):
+                if n.startswith(w[:3]) and len(w) >= 3:
+                    return (i - _dt.date.today().weekday()) % 7
+            return 0
+        def due(word):
+            import datetime as _dt
+            if not word:
+                return ""
+            return (_dt.date.today() + _dt.timedelta(days=day_offset(word))).isoformat()
+        control = {"pause": "music.pause", "resume": "music.play", "play": "music.play", "next": "music.next",
+                   "skip": "music.next", "previous": "music.previous", "back": "music.previous"}
+        table.update({
+            "music_play": table["play"],
+            "music_control": lambda: (("music.shuffle", {"on": f.get("action") == "shuffle_on"})
+                                      if str(f.get("action", "")).startswith("shuffle")
+                                      else (control[str(f.get("action", "")).lower()], {})),
+            "volume": lambda: ("volume.mute", {}) if str(f.get("change")) == "mute"
+                      else ("volume.set", {"level": max(0, min(100, int(f["level"])))}) if "level" in f
+                      else ("volume.down" if str(f.get("change")) == "down" else "volume.up", {}),
+            "calendar": lambda: ("calendar.day", {"offset": day_offset(f.get("day"))}),
+            "tasks_read": table["tasks"],
+            "task_add": lambda: ("tasks.add", {"name": str(f.get("name", "")), "due": due(f.get("day"))}),
+            "task_done": table["finish_task"],
+            "alarm_set": table["alarm"], "alarm_next": lambda: ("alarm.next", {}), "alarm_stop": table["stop_alarm"],
+            "date": lambda: ("date.today", {}),
+            "watch": lambda: ("app.open", {"name": str(f.get("app") or f.get("name") or "youtube")}),
+            "show_page": lambda: ("ui.page", {"page": str(f.get("page") or f.get("name") or "clock")}),
+            "focus": lambda: ("focus.garden", {}) if str(f.get("action")) == "garden" else table_focus(),
+            "screen": lambda: ("ui.night", {"mode": "on"}) if str(f.get("mode")) == "night"
+                      else ("ui.night", {"mode": "off"}) if str(f.get("mode")) == "day"
+                      else ("ui.theme", {"mode": "dark" if str(f.get("mode")) == "dark" else "light"}),
+        })
         try:
             name, args = table[act]()
         except (KeyError, ValueError, TypeError):

@@ -273,13 +273,21 @@ def _(m, t): return "tasks.list", {"which": "all" if re.search(r"\ball\b|everyth
 
 CAL = (r"calendar|schedule|agenda|plan|plans|planned|planning|free|busy|events?|appointments?|meetings?|"
        r"what do i have|what have i got|do i have anything|anything on|what am i doing|what'?s happening|"
-       r"what'?s on|my day|my morning|my afternoon|my evening|my week")
+       r"what'?s on|my day|my morning|my afternoon|my evening|my week|am i doing anything|doing anything")
 
 @rule(r"\b(" + CAL + r")\b")
 def _(m, t):
     if re.search(r"\b(play|playlist|song|music|timer|alarm|task|to ?do|list)\b", t):
         return None   # "play my plans playlist", "what's on my to-do list"
-    return "calendar.day", {"offset": 1 if "tomorrow" in t else 0}
+    import datetime as _dt
+    if "day after tomorrow" in t:
+        return "calendar.day", {"offset": 2}
+    if "tomorrow" in t:
+        return "calendar.day", {"offset": 1}
+    for name, d in DAYS.items():
+        if re.search(r"\b" + name + r"\b", t):
+            return "calendar.day", {"offset": (d - _dt.date.today().weekday()) % 7}
+    return "calendar.day", {"offset": 0}
 
 # ---------- video apps ----------
 @rule(r"^(open|launch|start|put on|watch)( the)? (youtube tv|youtube|netflix|disney ?plus|disney\+?)( app)?$")
