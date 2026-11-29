@@ -82,6 +82,8 @@ Item {
     readonly property bool isCover: backdrop === "cover" && art.status === Image.Ready
     readonly property bool isScene: photos.length > 0 && backdrop !== "cover"
     property string photo: ""
+    // the tint: sage-grey like the reference, a little deeper in dark mode
+    readonly property color tint: Theme.dark ? "#5f7772" : "#9cb3ac"
     function pickPhoto() {
         if (!photos.length) { photo = ""; return }
         var p = photos[Math.floor(Math.random() * photos.length)]
@@ -131,20 +133,32 @@ Item {
             anchors.fill: parent
             source: scene
             visible: stage.isScene && scene.status === Image.Ready
-            // a muted, filmic grade like the MorningBlues screens; dimmer in dark mode
-            saturation: Theme.red ? -1 : -0.55
-            contrast: 0.12
-            brightness: Theme.dark ? -0.42 : 0.04
+            // MorningBlues look: one soft tint over a black-and-white photo, gentle
+            // contrast and lifted shadows, so the object reads and the rest is calm
+            saturation: -1
+            colorization: Theme.red ? 0.6 : 0.42
+            colorizationColor: Theme.red ? "#ff453a" : stage.tint
+            contrast: -0.18
+            brightness: Theme.dark ? -0.38 : 0.08
         }
     }
     // Veil so the words always read over album art; heavier for the plain-ink layout.
     Rectangle {
         anchors.fill: parent
         color: stage.layout === "plain" ? (Theme.dark ? "#000000" : "#f4f3ef") : "#000000"
-        opacity: !stage.isCover ? (stage.isScene ? (stage.layout === "plain" ? 0.55 : 0.12) : 0)
+        opacity: !stage.isCover ? (stage.isScene ? (stage.layout === "plain" ? 0.5 : 0.0) : 0)
                  : stage.layout === "plain" ? 0.72 : (Theme.dark ? 0.32 : 0.18)
         Behavior on opacity { NumberAnimation { duration: 600 } }
         Behavior on color { ColorAnimation { duration: 600 } }
+    }
+    // Soft haze over photos, lighter at the top like a studio backdrop.
+    Rectangle {
+        anchors.fill: parent
+        visible: stage.isScene
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(1, 1, 1, 0.28) }
+            GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(0, 0, 0, 0.1) : Qt.rgba(1, 1, 1, 0.08) }
+        }
     }
     // Soft vignette at top and bottom, like a film frame (album art only).
     Rectangle {
