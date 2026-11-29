@@ -330,6 +330,7 @@ def main():
     r("sound.chime", chime)
     r("weather.now", weather.describe)
     r("calendar.today", calendar.today_summary)
+    r("calendar.day", lambda offset=0: calendar.day_summary(offset))
     r("calendar.refresh", calendar.refresh)
     r("calendar.month", lambda year, month: calendar.show_month(year, month))
     r("time.now", lambda: "It's " + dt.datetime.now().strftime("%-I:%M %p") + ".")

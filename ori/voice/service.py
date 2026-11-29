@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import wave
 
@@ -252,7 +253,7 @@ class Voice:
         audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
         segments, _ = self.whisper.transcribe(
             audio, language="en", beam_size=3, condition_on_previous_text=False,
-            initial_prompt="Ori, Spotify, lyrics, alarm, timer, lights, scene, weather, calendar.")
+            initial_prompt="Ori, Spotify, lyrics, alarm, timer, lights, scene, weather, calendar, today, tomorrow.")
         text = " ".join(s.text for s in segments).strip()
         # Whisper's favourite hallucinations on silence.
         if text.lower().strip(" .!") in ("", "you", "thank you", "thanks for watching", "bye"):
@@ -292,19 +293,33 @@ class Voice:
             self.history.clear()
         self.last_chat = time.monotonic()
         self.history.append({"role": "user", "content": text})
-        body = json.dumps({
+        # Same shape as the old assistant used: the Hailo-10H server (hailo-ollama)
+        # rejects extra fields like keep_alive with a 500 error.
+        payload = {
             "model": self.cfg["ollama_model"],
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *self.history],
             "stream": False,
-            "keep_alive": "30m",
             "options": {"temperature": 0.4, "num_predict": 90},
-        }).encode()
-        try:
-            req = urllib.request.Request(self.cfg["ollama_url"], data=body, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                answer = json.loads(resp.read())["message"]["content"].strip()
-        except Exception as exc:
-            log.warning("AI fallback failed: %s", exc)
+        }
+        answer = None
+        # If the server still says no, try simpler requests: no options, then no history.
+        plain = {k: v for k, v in payload.items() if k != "options"}
+        single = dict(plain, messages=[payload["messages"][0], payload["messages"][-1]])
+        for attempt in (payload, plain, single):
+            try:
+                req = urllib.request.Request(self.cfg["ollama_url"], data=json.dumps(attempt).encode(),
+                                             headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=float(self.cfg.get("ai_timeout", 120))) as resp:
+                    answer = json.loads(resp.read())["message"]["content"].strip()
+                break
+            except urllib.error.HTTPError as exc:
+                detail = exc.read()[:200].decode("utf-8", "replace")
+                log.warning("AI fallback failed: HTTP %s %s", exc.code, detail)
+            except Exception as exc:
+                log.warning("AI fallback failed: %s", exc)
+                break
+        if answer is None:
+            self.history.pop()
             return "Sorry, my thinking brain isn't answering right now."
         answer = answer.replace("*", "").replace("#", "")
         self.history.append({"role": "assistant", "content": answer})

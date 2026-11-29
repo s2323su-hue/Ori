@@ -27,6 +27,8 @@ def _num(word):
 
 def _clean(text):
     text = text.lower().strip()
+    text = re.sub(r"\b(2d|2 d|to day|todays)\b", "today", text)
+    text = re.sub(r"\b(2morrow|to morrow)\b", "tomorrow", text)
     text = re.sub(r"^(hey |hi |ok |okay )?(ori|aury|ory|orie|oree)[,.!]?\s*", "", text)
     text = re.sub(r"[^\w\s:'.%-]", " ", text)
     text = re.sub(r"\b(please|can you|could you|would you|for me|now)\b", " ", text)
@@ -202,8 +204,11 @@ def _(m, t): return "date.today", {}
 @rule(r"weather|temperature|is it (going to )?rain|how hot")
 def _(m, t): return "weather.now", {}
 
-@rule(r"(what('s| is)|anything) (on )?(my )?(calendar|schedule|agenda)|what do i have today|my day look")
-def _(m, t): return "calendar.today", {}
+@rule(r"(calendar|schedule|agenda|planned|plans|free|busy|what do i have|what have i got|anything on|my day)")
+def _(m, t):
+    if not re.search(r"(calendar|schedule|agenda|planned|plans|free|busy|what do i have|what have i got|anything on|my day)", t):
+        return None
+    return "calendar.day", {"offset": 1 if "tomorrow" in t else 0}
 
 # ---------- video apps ----------
 @rule(r"^(open|launch|start|put on|watch)( the)? (youtube tv|youtube|netflix|disney ?plus|disney\+?)( app)?$")

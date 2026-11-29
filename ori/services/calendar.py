@@ -52,12 +52,17 @@ class CalendarService(QObject):
         return start, end
 
     def today_summary(self):
-        today = dt.date.today().isoformat()
-        todays = [e for e in self.events if e["date"] <= today <= (e["end"] or e["date"])]
+        return self.day_summary(0)
+
+    def day_summary(self, offset=0):
+        day = (dt.date.today() + dt.timedelta(days=int(offset))).isoformat()
+        word = "today" if int(offset) == 0 else "tomorrow" if int(offset) == 1 else "that day"
+        todays = [e for e in self.events if e["date"] <= day <= (e["end"] or e["date"])]
         if not todays:
-            return "Nothing on your calendar today."
+            return f"Nothing on your calendar {word}. You're free."
         parts = [f"{e['title']} at {e['time']}" if e["time"] else e["title"] for e in todays[:4]]
-        return "Today you have " + ", ".join(parts) + "."
+        more = f", and {len(todays) - 4} more" if len(todays) > 4 else ""
+        return f"{word.capitalize()} you have " + ", ".join(parts) + more + "."
 
     def _run(self):
         while True:
