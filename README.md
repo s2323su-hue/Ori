@@ -90,6 +90,8 @@ When an alarm is ringing, press knob 1 or 2 to snooze it, or press knob 3 to sto
 
 Say "Hey Jarvis", or hold knob 3. Ori records until you stop talking.
 
+Ori's voice is set by `voice_style` under `[voice]`: `"butler"` (default: a calm, crisp British male voice, Piper's `en_GB-alan-medium`, downloaded the first time, lowered a touch with warmer bass and a little room reverb; it says "One moment." while thinking) or `"ori"` (the original bright, high voice). Set `call_me = "sir"` (or your name) and Ori will address you that way now and then. For your own sound, `sox_effects` takes a sox effects chain, e.g. `"pitch -80 reverb 20"`.
+
 The wake word is set by `wake_word` under `[voice]`: `"hey_jarvis"` (default; openWakeWord's ready-made model, downloaded the first time), `"hey_ori"` (your own trained model), `"alexa"` or `"hey_mycroft"`.
 
 Ori handles music, volume, lights and scenes, alarms, timers, the time, the weather and your calendar ("what do I have today?", "am I free tomorrow?") straight away, without any AI. Music understands what you'd naturally say: "play my chill playlist", "shuffle my gym playlist", "play songs by Laufey", "play the album Folklore", "play Blinding Lights by the Weeknd", "play something chill", "play my liked songs". Ori looks through your own playlists first (so "chill" finds "chill vibes"), then searches Spotify.

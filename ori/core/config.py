@@ -112,7 +112,10 @@ DEFAULTS = {
         "wake_threshold_music": 0.4, # wake word sensitivity while Ori itself is playing music
         "whisper_model": "base.en",
         "piper_model": _pick(MODELS_DIR / "voices" / "en_US-lessac-medium.onnx", LEGACY / "voices" / "en_US-lessac-medium.onnx"),
-        "pitch": 320,
+        "pitch": 320,                # only for voice_style = "ori"
+        # "butler": calm British male voice (downloaded the first time); "ori": the original high voice.
+        "voice_style": "butler",
+        "call_me": "",               # e.g. "sir": how Ori addresses you in its answers
         "ollama_url": "http://localhost:8000/api/chat",
         # qwen2.5 1.5B answers about twice as fast as llama3.2 3B on the Hailo-10H.
         "ollama_model": "qwen2.5-instruct:1.5b",

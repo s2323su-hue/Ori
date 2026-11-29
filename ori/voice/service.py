@@ -320,6 +320,7 @@ class Voice:
             reply, keep_listening = self.respond(text)
             if self.cancelled.is_set():
                 break
+            reply = self._address(reply)
             if reply:
                 self.state("speaking", heard=text, reply=reply)
                 self.tts.say(reply)
@@ -332,6 +333,16 @@ class Voice:
         self.state("idle")
 
     # ---------- listening ----------
+    def _address(self, reply):
+        """With call_me = "sir": "Playing your chill playlist, sir." now and then."""
+        name = str(self.cfg.get("call_me") or "").strip()
+        if not name or not reply or name.lower() in reply.lower() or reply.endswith("?"):
+            return reply
+        import random
+        if random.random() < 0.4 and reply[-1] in ".!":
+            return f"{reply[:-1]}, {name}{reply[-1]}"
+        return reply
+
     def _sounds_like_background(self, text):
         """After a false wake-up, don't answer the TV. A command is fine however it was heard;
         otherwise a recording that never paused, or a long run-on sentence, is background."""
@@ -539,13 +550,14 @@ class Voice:
         # rejects extra fields like keep_alive with a 500 error.
         payload = {
             "model": self.cfg["ollama_model"],
-            "messages": [{"role": "system", "content": ROUTER_PROMPT if self.cfg.get("ai_actions", True) else SYSTEM_PROMPT},
+            "messages": [{"role": "system", "content": (ROUTER_PROMPT if self.cfg.get("ai_actions", True) else SYSTEM_PROMPT)
+                          + (f'\nWhen chatting, sometimes call the user "{self.cfg["call_me"]}".' if self.cfg.get("call_me") else "")},
                          *self.history],
             "stream": False,
             "options": {"temperature": 0.4, "num_predict": int(self.cfg.get("ai_max_words", 45) * 1.4)},
         }
         if self.cfg.get("thinking_sound", True):
-            threading.Thread(target=self.tts.say, args=("Hmm, let me think.",), daemon=True).start()
+            threading.Thread(target=self.tts.say, args=(self.tts.thinking,), daemon=True).start()
         started = time.monotonic()
         answer = None
         # If the server still says no, try simpler requests: no options, then no history.
@@ -575,15 +587,30 @@ class Voice:
         return answer
 
 
+# Voice styles. "butler": a calm, crisp British male voice with a little polish
+# (Piper's en_GB "alan", lowered slightly, warmer bass, a touch of room reverb).
+# "ori": the original bright, high voice.
+VOICES = {
+    "butler": {"model": "en_GB-alan-medium", "url": "en/en_GB/alan/medium",
+               "fx": ["pitch", "-40", "bass", "+3", "treble", "+2", "reverb", "14", "60", "30", "0", "0", "-10",
+                      "norm", "-1"],
+               "thinking": "One moment."},
+    "ori": {"model": None, "fx": None, "thinking": "Hmm, let me think."},
+}
+VOICE_HOST = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
+
+
 class Speaker:
-    """Piper kept in memory; sox for Ori's higher pitch; paplay to the speakers."""
+    """Piper kept in memory; sox for the voice style's effects; paplay to the speakers."""
 
     def __init__(self, cfg):
         self.cfg = cfg
         self.voice = None
         self.proc = None
         self.lock = threading.Lock()
-        model = Path(cfg["piper_model"])
+        self.style = VOICES.get(str(cfg.get("voice_style", "butler")).lower(), VOICES["ori"])
+        model = self._model_path()
+        self.model = model
         try:
             from piper.voice import PiperVoice
             self.voice = PiperVoice.load(str(model))
@@ -600,7 +627,7 @@ class Speaker:
                 else:                                          # piper-tts 1.2
                     self.voice.synthesize(text, wav)
             return
-        subprocess.run([sys.executable, "-m", "piper", "--model", self.cfg["piper_model"], "--output_file", str(path)],
+        subprocess.run([sys.executable, "-m", "piper", "--model", str(self.model), "--output_file", str(path)],
                        input=text, text=True, check=True, capture_output=True, timeout=30)
 
     def say(self, text):
@@ -608,13 +635,50 @@ class Speaker:
             raw, out = Path(tmp) / "raw.wav", Path(tmp) / "out.wav"
             try:
                 self._synth(text, raw)
-                if self.sox and self.cfg.get("pitch"):
-                    subprocess.run([self.sox, str(raw), str(out), "pitch", str(self.cfg["pitch"])], check=True, timeout=20)
+                fx = self._effects()
+                if self.sox and fx:
+                    subprocess.run([self.sox, str(raw), str(out), *fx], check=True, timeout=20)
                 else:
                     out = raw
                 self._play(out)
             except Exception as exc:
                 log.warning("speech failed: %s", exc)
+
+    @property
+    def thinking(self):
+        return self.style["thinking"]
+
+    def _effects(self):
+        if self.cfg.get("sox_effects"):
+            return str(self.cfg["sox_effects"]).split()
+        if self.style["fx"] is not None:
+            return self.style["fx"]
+        return ["pitch", str(self.cfg["pitch"])] if self.cfg.get("pitch") else []
+
+    def _model_path(self):
+        """The style's Piper voice, downloaded once into ~/.local/share/ori/models/voices."""
+        name = self.style.get("model")
+        if not name:
+            return Path(self.cfg["piper_model"])
+        from ..core.config import MODELS_DIR
+        folder = MODELS_DIR / "voices"
+        onnx = folder / f"{name}.onnx"
+        if onnx.exists() and (folder / f"{name}.onnx.json").exists():
+            return onnx
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            log.info("downloading the %s voice (about 60 MB, first time only)…", name)
+            for suffix in (".onnx.json", ".onnx"):
+                tmp = folder / f"{name}{suffix}.part"
+                with urllib.request.urlopen(VOICE_HOST + self.style["url"] + f"/{name}{suffix}", timeout=60) as r, \
+                        open(tmp, "wb") as f:
+                    shutil.copyfileobj(r, f)
+                tmp.rename(folder / f"{name}{suffix}")
+            return onnx
+        except Exception as exc:
+            log.warning("couldn't download the %s voice (%s); using Ori's usual voice", name, exc)
+            self.style = VOICES["ori"]
+            return Path(self.cfg["piper_model"])
 
     def earcon(self, name):
         path = self.assets / f"{name}.wav"
