@@ -90,7 +90,7 @@ When an alarm is ringing, press knob 1 or 2 to snooze it, or press knob 3 to sto
 
 Say "Hey Jarvis", or hold knob 3. Ori records until you stop talking.
 
-Ori's voice is set by `voice_style` under `[voice]`: `"butler"` (default: a calm, crisp British male voice, Piper's `en_GB-alan-medium`, downloaded the first time, lowered a touch with warmer bass and a little room reverb; it says "One moment." while thinking) or `"ori"` (the original bright, high voice). Set `call_me = "sir"` (or your name) and Ori will address you that way now and then. For your own sound, `sox_effects` takes a sox effects chain, e.g. `"pitch -80 reverb 20"`.
+Ori's voice is set by `voice_style` under `[voice]`: `"butler"` (default: a calm, crisp British male voice, Piper's `en_GB-alan-medium`, downloaded the first time, with slightly warmer bass, crisp highs and a little room reverb; it says "One moment." while thinking) or `"ori"` (the original bright, high voice). After the chime Ori waits up to 8 s for you to start (`listen_wait`), lets you pause for 1.6 s mid-sentence (`end_pause`) and listens for up to 15 s (`listen_max`). Set `call_me = "sir"` (or your name) and Ori will address you that way now and then. For your own sound, `sox_effects` takes a sox effects chain, e.g. `"pitch -80 reverb 20"`.
 
 The wake word is set by `wake_word` under `[voice]`: `"hey_jarvis"` (default; openWakeWord's ready-made model, downloaded the first time), `"hey_ori"` (your own trained model), `"alexa"` or `"hey_mycroft"`.
 

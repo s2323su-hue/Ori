@@ -116,6 +116,9 @@ DEFAULTS = {
         "pitch": 320,                # only for voice_style = "ori"
         # "butler": calm British male voice (downloaded the first time); "ori": the original high voice.
         "voice_style": "butler",
+        "listen_wait": 8.0,          # seconds Ori waits for you to start talking after the chime
+        "end_pause": 1.6,            # how long you can pause mid-sentence before Ori stops listening
+        "listen_max": 15.0,          # longest request
         "call_me": "",               # e.g. "sir": how Ori addresses you in its answers
         "ollama_url": "http://localhost:8000/api/chat",
         # qwen2.5 1.5B answers about twice as fast as llama3.2 3B on the Hailo-10H.

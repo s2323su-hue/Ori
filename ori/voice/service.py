@@ -332,7 +332,10 @@ class Voice:
             self.cancelled.clear()
             self.state("listening")
             self.tts.earcon("listen")
-            audio = self.record(initial_timeout=4.0 if follow_up else 6.0)
+            audio = self.record(
+                initial_timeout=float(self.cfg.get("listen_wait", 8.0)) * (0.7 if follow_up else 1.0),
+                silence_s=float(self.cfg.get("end_pause", 1.6)),
+                max_s=float(self.cfg.get("listen_max", 15.0)))
             if self.cancelled.is_set() or not audio:
                 if not audio and not self.cancelled.is_set():
                     log.info("didn't hear you start talking (needed level %.0f)", self._last_threshold)
@@ -635,7 +638,7 @@ class Voice:
 # "ori": the original bright, high voice.
 VOICES = {
     "butler": {"model": "en_GB-alan-medium", "url": "en/en_GB/alan/medium",
-               "fx": ["pitch", "-40", "bass", "+3", "treble", "+2", "reverb", "14", "60", "30", "0", "0", "-10",
+               "fx": ["pitch", "+30", "bass", "+1", "treble", "+2", "reverb", "14", "60", "30", "0", "0", "-10",
                       "norm", "-1"],
                "thinking": "One moment."},
     "ori": {"model": None, "fx": None, "thinking": "Hmm, let me think."},
