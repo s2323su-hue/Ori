@@ -123,33 +123,30 @@ Item {
         }
     }
 
-    // ---------- swipe to scroll (TV apps), taps still go to the page ----------
-    // A drag handler only takes over once your finger actually moves, so a plain
-    // tap reaches YouTube untouched; a swipe turns into arrow-key moves.
-    Item {
-        id: swipeLayer
-        anchors.fill: viewLoader
-        z: 1
-        enabled: player.open && ori.app === "youtube" && !player.touchRemote && !player.keyboardShown
-        property real ox: 0
-        property real oy: 0
-        readonly property real step: 140
-        DragHandler {
-            id: swipe
-            target: null
-            dragThreshold: 18
-            onActiveChanged: if (active) { swipeLayer.ox = centroid.position.x; swipeLayer.oy = centroid.position.y }
-            onCentroidChanged: {
-                if (!active) return
-                var dx = centroid.position.x - swipeLayer.ox, dy = centroid.position.y - swipeLayer.oy
-                // Finger moves up = content moves up = go Down (like scrolling a phone).
-                if (Math.abs(dy) >= swipeLayer.step && Math.abs(dy) >= Math.abs(dx)) {
-                    player.remote(dy < 0 ? "Down" : "Up"); swipeLayer.oy = centroid.position.y; swipeLayer.ox = centroid.position.x
-                } else if (Math.abs(dx) >= swipeLayer.step) {
-                    player.remote(dx < 0 ? "Right" : "Left"); swipeLayer.ox = centroid.position.x; swipeLayer.oy = centroid.position.y
-                }
-            }
-        }
+    // ---------- swipe to scroll (YouTube TV) ----------
+    // Touches go straight to the page, so the swipe detector lives in the page:
+    // it watches the finger, turns swipes into arrow keys (like the knobs), and
+    // leaves plain taps alone so they still click tiles.
+    readonly property string swipeScript: "(function(){if(window.__oriSwipe)return;window.__oriSwipe=true;" +
+        "try{document.documentElement.style.touchAction='none';}catch(e){}" +
+        "var S=" + (ori.appsStatus.swipe_px || 120) + ",lx=0,ly=0,down=false,moved=false;" +
+        "function key(k,c){var t=document.activeElement||document.body;['keydown','keyup'].forEach(function(type){" +
+        "var e=new KeyboardEvent(type,{key:k,code:k,bubbles:true,cancelable:true});" +
+        "Object.defineProperty(e,'keyCode',{get:function(){return c}});Object.defineProperty(e,'which',{get:function(){return c}});" +
+        "t.dispatchEvent(e);});}" +
+        "window.addEventListener('pointerdown',function(e){down=true;moved=false;lx=e.clientX;ly=e.clientY;},true);" +
+        "window.addEventListener('pointermove',function(e){if(!down)return;var dx=e.clientX-lx,dy=e.clientY-ly;" +
+        "if(Math.abs(dy)>=S&&Math.abs(dy)>=Math.abs(dx)){key(dy<0?'ArrowDown':'ArrowUp',dy<0?40:38);lx=e.clientX;ly=e.clientY;moved=true;}" +
+        "else if(Math.abs(dx)>=S){key(dx<0?'ArrowRight':'ArrowLeft',dx<0?39:37);lx=e.clientX;ly=e.clientY;moved=true;}},true);" +
+        "function end(e){down=false;if(moved){e.stopPropagation();e.preventDefault();}}" +
+        "window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',function(){down=false;},true);" +
+        "window.addEventListener('click',function(e){if(moved){e.stopPropagation();e.preventDefault();moved=false;}},true);" +
+        "})()"
+    // (Re)install it whenever YouTube is open; it does nothing if already there.
+    Timer {
+        interval: 1500; repeat: true; triggeredOnStart: true
+        running: player.open && ori.app === "youtube" && player.view !== null && !player.touchRemote
+        onTriggered: player.view.runJavaScript(player.swipeScript)
     }
 
     // ---------- keyboard ----------
