@@ -271,10 +271,14 @@ def _(m, t):
 @rule(r"what(?:'s|s| is| are)? (?:on )?" + TASKS + r"|what (?:do i need|have i got|do i have) to do|what(?:'s| is) due|" + TASKS + r" for today|read (?:me )?" + TASKS)
 def _(m, t): return "tasks.list", {"which": "all" if re.search(r"\ball\b|everything", t) else "today"}
 
-@rule(r"(calendar|schedule|agenda|planned|plans|free|busy|what do i have|what have i got|anything on|my day)")
+CAL = (r"calendar|schedule|agenda|plan|plans|planned|planning|free|busy|events?|appointments?|meetings?|"
+       r"what do i have|what have i got|do i have anything|anything on|what am i doing|what'?s happening|"
+       r"what'?s on|my day|my morning|my afternoon|my evening|my week")
+
+@rule(r"\b(" + CAL + r")\b")
 def _(m, t):
-    if not re.search(r"(calendar|schedule|agenda|planned|plans|free|busy|what do i have|what have i got|anything on|my day)", t):
-        return None
+    if re.search(r"\b(play|playlist|song|music|timer|alarm|task|to ?do|list)\b", t):
+        return None   # "play my plans playlist", "what's on my to-do list"
     return "calendar.day", {"offset": 1 if "tomorrow" in t else 0}
 
 # ---------- video apps ----------

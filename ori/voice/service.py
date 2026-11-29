@@ -50,6 +50,7 @@ page {"name": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"alarms"|"focu
 calendar {"day": "today"|"tomorrow"} | weather | time
 add_task {"name": text} | finish_task {"name": text} | tasks (read the to-do list)
 focus {"action": "start"|"stop"|"break"} | dark_mode {"on": bool} | night_mode {"on": bool}
+Questions about their plans, schedule or day are calendar, never a made-up answer.
 If they ask what to listen to, choose a real song or playlist that fits and use play.
 Otherwise reply {"say": one short friendly sentence}. No markdown, no emoji.
 Examples:
@@ -57,6 +58,7 @@ user: i need something to help me concentrate -> {"do": "play", "query": "deep f
 user: recommend me a song -> {"do": "play", "query": "Sunflower Post Malone", "kind": "song"}
 user: i'm bored let's watch something -> {"do": "open_app", "name": "youtube"}
 user: it's too loud -> {"do": "volume", "change": "down"}
+user: what's my plan for tomorrow -> {"do": "calendar", "day": "tomorrow"}
 user: wake me at quarter to seven -> {"do": "alarm", "time": "06:45"}
 user: how far is the moon -> {"say": "About 384,000 kilometres away, give or take."}"""
 
