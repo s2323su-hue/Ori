@@ -223,21 +223,32 @@ class Voice:
             return None
         from openwakeword.model import Model
         vad = float(self.cfg.get("wake_vad", 0.5))
+        speex = bool(self.cfg.get("wake_noise_suppression", True))
+        # openWakeWord changed its argument names between versions (0.4: wakeword_model_paths,
+        # 0.6: wakeword_models + inference_framework), so try the richest setup first and
+        # step down until one loads. Voice check and noise suppression are extras.
+        extras = []
+        if vad > 0 and speex:
+            extras.append(({"vad_threshold": vad, "enable_speex_noise_suppression": True}, "voice check + noise suppression"))
         if vad > 0:
-            # Silero voice check: only a human voice can wake Ori, not music beats or clatter.
-            try:
-                try:   # Speex noise suppression helps the wake word through steady music
-                    return Model(wakeword_models=[str(path)], inference_framework="onnx", vad_threshold=vad,
-                                 enable_speex_noise_suppression=bool(self.cfg.get("wake_noise_suppression", True)))
+            extras.append(({"vad_threshold": vad}, "voice check"))
+        if speex:
+            extras.append(({"enable_speex_noise_suppression": True}, "noise suppression"))
+        extras.append(({}, "basic"))
+        names = [{"wakeword_models": [str(path)], "inference_framework": "onnx"},
+                 {"wakeword_models": [str(path)]},
+                 {"wakeword_model_paths": [str(path)]}]
+        last = None
+        for extra, label in extras:
+            for base in names:
+                try:
+                    model = Model(**base, **extra)
+                    log.info("wake word loaded (%s)", label)
+                    return model
                 except Exception as exc:
-                    log.info("speex noise suppression unavailable (%s)", exc)
-                return Model(wakeword_models=[str(path)], inference_framework="onnx", vad_threshold=vad)
-            except Exception as exc:
-                log.info("wake word voice check unavailable (%s); running without it", exc)
-        try:
-            return Model(wakeword_models=[str(path)], inference_framework="onnx")
-        except TypeError:   # older openWakeWord
-            return Model(wakeword_model_paths=[str(path)])
+                    last = exc
+        log.warning("wake word failed to load: %s", last)
+        return None
 
     # ---------- state to the display ----------
     def state(self, state, **extra):
