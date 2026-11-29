@@ -10,8 +10,10 @@ from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 # YouTube's TV version (youtube.com/tv) only opens for TV-like browsers. It signs in
 # by scanning a QR code / entering a code on your phone, so there's no Google
 # password typed into Ori (Google blocks that in built-in browsers).
-YOUTUBE_TV_UA = ("Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 "
-                 "LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)")
+# Ori says it's an LG webOS TV: those have a pointer remote, so YouTube accepts
+# direct clicks on tiles, which is what a tap on the touch screen becomes.
+YOUTUBE_TV_UA = ("Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) "
+                 "Chrome/87.0.4280.88 Safari/537.36 WebAppManager")
 
 # Netflix and Disney+ are happiest when the browser says it's a Chromebook.
 CHROMEOS_UA = ("Mozilla/5.0 (X11; CrOS aarch64 15917.71.0) AppleWebKit/537.36 "

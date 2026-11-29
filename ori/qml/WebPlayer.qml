@@ -77,7 +77,9 @@ Item {
     // YouTube's TV version only understands remote buttons, so on it the screen
     // becomes a touchpad: swipe to move, tap to select, press and hold to go back.
     // Netflix and Disney+ are normal touch websites and don't get this.
-    readonly property bool touchRemote: open && ori.app === "youtube"
+    // Off by default now: with the LG-TV identity, taps click tiles directly.
+    // Turn on with [apps] youtube_touchpad = true if taps stop working.
+    readonly property bool touchRemote: open && ori.app === "youtube" && ori.appsStatus.touchpad === true
     property bool hintShown: false
     onTouchRemoteChanged: if (touchRemote && !hintShown) { hintShown = true; ori.run("ui.toast", { text: "Swipe to move · tap to select · hold to go back" }) }
 

@@ -72,6 +72,7 @@ DEFAULTS = {
         "zoom": 1.0,              # Chromium page zoom for the Watch apps
         "user_agent": "",         # set if a service says the browser isn't supported
         "extra_flags": [],        # extra Chromium flags, e.g. ["--disable-gpu"]
+        "youtube_touchpad": False,  # swipe/tap remote on YouTube instead of tapping tiles directly
         "chromium": [],           # apps to open in full-screen Chromium instead, e.g. ["netflix"]
     },
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3},

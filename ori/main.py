@@ -139,7 +139,7 @@ def main():
         if name:
             spotify.pause()
     apps.changed.connect(on_app)
-    bridge.set("appsStatus", apps.status())
+    bridge.set("appsStatus", {**apps.status(), "touchpad": bool(cfg["apps"].get("youtube_touchpad", False))})
 
     # ---------- knobs ----------
     step = int(cfg["encoders"].get("volume_step", 3))
