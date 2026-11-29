@@ -65,6 +65,12 @@ DEFAULTS = {
         "calendars": [],
         "hide": [],
     },
+    "tasks": {
+        "enabled": True,
+        # The old app's Notion settings (token + database id); moved to keys/ when it's retired.
+        "notion_file": _pick(KEYS_DIR / "notion.json", LEGACY / "config" / "ori_notion.json"),
+        "poll_seconds": 60,
+    },
     "tuya": {
         "enabled": True,
         "env_file": _pick(KEYS_DIR / "tuya.env", LEGACY / "tuya" / ".env"),

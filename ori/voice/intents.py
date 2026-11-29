@@ -15,7 +15,8 @@ DAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "
 PAGES = {"clock": "clock", "time": "clock", "music": "music", "spotify": "music", "now playing": "music",
          "lyrics": "lyrics", "rooms": "rooms", "lights": "rooms", "calendar": "calendar", "month": "calendar", "today": "calendar",
          "alarms": "alarms", "alarm": "alarms", "timers": "alarms", "agenda": "calendar", "watch": "watch", "tv": "watch",
-         "focus": "focus", "pomodoro": "focus"}
+         "focus": "focus", "pomodoro": "focus", "tasks": "tasks", "to do list": "tasks", "to-do list": "tasks",
+         "todo list": "tasks", "notion": "tasks", "to dos": "tasks", "list": "tasks"}
 
 
 def _num(word):
@@ -243,6 +244,32 @@ def _(m, t): return "date.today", {}
 
 @rule(r"weather|temperature|is it (going to )?rain|how hot")
 def _(m, t): return "weather.now", {}
+
+# ---------- tasks (Notion) ----------
+TASKS = r"(?:my |the )?(?:tasks?|to ?-?do(?:s| list)?|todo list|list|notion)"
+
+@rule(r"^(?:add|put|create)(?: a task)? (.+?) (?:to|on|in(?:to)?) " + TASKS + r"$|^(?:add|create|new) (?:a )?task (?:to |called )?(.+)$|^remind me to (.+?) (?:on|in) " + TASKS + r"$")
+def _(m, t):
+    name = m.group(1) or m.group(2) or m.group(3)
+    due = ""
+    if re.search(r"\b(today|tonight)\b", name):
+        import datetime as _dt
+        due = _dt.date.today().isoformat()
+    elif re.search(r"\btomorrow\b", name):
+        import datetime as _dt
+        due = (_dt.date.today() + _dt.timedelta(days=1)).isoformat()
+    name = re.sub(r"\s*\b(for |by |due )?(today|tonight|tomorrow)\b", "", name).strip()
+    return "tasks.add", {"name": name, "due": due}
+
+@rule(r"^(?:mark|tick off|check off|cross off|complete|finish)(?: the)? (.+?)(?: as)?(?: done| complete| finished)?(?: on " + TASKS + r")?$|^i(?: have|'ve)? (?:finished|done|completed) (?:the |my )?(.+)$")
+def _(m, t):
+    name = m.group(1) or m.group(2)
+    if re.search(r"\b(pomodoro|focus|timer|alarm|break)\b", name):
+        return None
+    return "tasks.complete", {"name": name}
+
+@rule(r"what(?:'s|s| is| are)? (?:on )?" + TASKS + r"|what (?:do i need|have i got|do i have) to do|what(?:'s| is) due|" + TASKS + r" for today|read (?:me )?" + TASKS)
+def _(m, t): return "tasks.list", {"which": "all" if re.search(r"\ball\b|everything", t) else "today"}
 
 @rule(r"(calendar|schedule|agenda|planned|plans|free|busy|what do i have|what have i got|anything on|my day)")
 def _(m, t):

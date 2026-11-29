@@ -58,6 +58,10 @@ class Bridge(QObject):
     events = _prop("QVariantList", "_events", eventsChanged)
     calendarStatusChanged = Signal()
     calendarStatus = _prop(str, "_calendarStatus", calendarStatusChanged)
+    tasksChanged = Signal()
+    tasks = _prop("QVariantList", "_tasks", tasksChanged)
+    tasksStatusChanged = Signal()
+    tasksStatus = _prop(str, "_tasksStatus", tasksStatusChanged)
 
     devicesChanged = Signal()
     devices = _prop("QVariantList", "_devices", devicesChanged)
@@ -149,6 +153,8 @@ class Bridge(QObject):
         self._weather = {}
         self._events = []
         self._calendarStatus = "loading"
+        self._tasks = []
+        self._tasksStatus = "loading"
         self._devices = []
         self._scenes = []
         self._roomsStatus = "loading"

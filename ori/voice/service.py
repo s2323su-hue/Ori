@@ -48,6 +48,7 @@ alarm {"time": "HH:MM"} | timer {"minutes": number} | stop_alarm
 open_app {"name": "youtube"|"youtube tv"|"netflix"|"disney plus"} | close_app
 page {"name": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"alarms"|"focus"}
 calendar {"day": "today"|"tomorrow"} | weather | time
+add_task {"name": text} | finish_task {"name": text} | tasks (read the to-do list)
 focus {"action": "start"|"stop"|"break"} | dark_mode {"on": bool} | night_mode {"on": bool}
 If they ask what to listen to, choose a real song or playlist that fits and use play.
 Otherwise reply {"say": one short friendly sentence}. No markdown, no emoji.
@@ -399,6 +400,9 @@ class Voice:
             "close_app": lambda: ("app.close", {}),
             "page": lambda: ("ui.page", {"name": str(f.get("name", "clock"))}),
             "calendar": lambda: ("calendar.day", {"offset": 1 if str(f.get("day")) == "tomorrow" else 0}),
+            "add_task": lambda: ("tasks.add", {"name": str(f.get("name", ""))}),
+            "finish_task": lambda: ("tasks.complete", {"name": str(f.get("name", ""))}),
+            "tasks": lambda: ("tasks.list", {}),
             "weather": lambda: ("weather.now", {}), "time": lambda: ("time.now", {}),
             "focus": lambda: ("focus." + (str(f.get("action")) if str(f.get("action")) in ("start", "stop", "break") else "start"), {}),
             "dark_mode": lambda: ("ui.theme", {"mode": "dark" if b(f.get("on", True)) else "light"}),

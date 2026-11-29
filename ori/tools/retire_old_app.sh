@@ -46,6 +46,7 @@ copy "$OLD/token.json"          "$KEYS/google_token.json"
 copy "$OLD/credentials.json"    "$KEYS/google_credentials.json"
 copy "$OLD/tuya/.env"           "$KEYS/tuya.env"
 copy "$OLD/tuya/devices.json"   "$KEYS/tuya_devices.json"
+copy "$OLD/config/ori_notion.json" "$KEYS/notion.json"
 chmod 600 "$KEYS"/* 2>/dev/null || true
 copy "$OLD/hey_ori.onnx"        "$MODELS/hey_ori.onnx"
 [ -d "$OLD/voices" ] && cp -a "$OLD/voices" "$MODELS/" && echo "  voices/ -> $MODELS"

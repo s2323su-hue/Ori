@@ -18,6 +18,7 @@ from .core.net import NetworkMonitor
 from .services.alarms import AlarmService
 from .services.apps import AppService
 from .services.calendar import CalendarService
+from .services.tasks import TasksService
 from .services.encoders import EncoderService
 from .services.lyrics import LyricsService
 from .services.spotify import SpotifyService
@@ -26,7 +27,7 @@ from .services.volume import VolumeService
 from .services.weather import WeatherService
 
 HERE = Path(__file__).resolve().parent
-PAGES = ["clock", "music", "lyrics", "rooms", "watch", "calendar", "alarms", "focus"]
+PAGES = ["clock", "music", "lyrics", "rooms", "watch", "calendar", "tasks", "alarms", "focus"]
 
 
 def _init_web_engine(log):
@@ -96,6 +97,7 @@ def main():
     lyrics = LyricsService(net)
     weather = WeatherService(cfg["location"], net)
     calendar = CalendarService(cfg["calendar"], net)
+    tasks = TasksService(cfg["tasks"], net)
     rooms = TuyaService(cfg["tuya"], net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))
@@ -137,6 +139,12 @@ def main():
         bridge.set("events", events)
         bridge.set("calendarStatus", status)
     calendar.changed.connect(on_calendar)
+
+    def on_tasks(items, status):
+        bridge.set("tasks", items)
+        bridge.set("tasksStatus", status)
+    tasks.changed.connect(on_tasks)
+    bridge.set("tasks", tasks.items)
 
     def on_rooms(devices, scenes, status):
         bridge.set("devices", devices)
@@ -334,6 +342,11 @@ def main():
     r("calendar.today", calendar.today_summary)
     r("calendar.day", lambda offset=0: calendar.day_summary(offset))
     r("calendar.refresh", calendar.refresh)
+    r("tasks.refresh", tasks.refresh)
+    r("tasks.done", lambda id, done=True: tasks.set_done(id, done))
+    r("tasks.add", lambda name, due="": tasks.add(name, due))
+    r("tasks.list", lambda which="today": tasks.summary(which))
+    r("tasks.complete", lambda name: tasks.complete_by_name(name))
     r("calendar.month", lambda year, month: calendar.show_month(year, month))
     r("time.now", lambda: "It's " + dt.datetime.now().strftime("%-I:%M %p") + ".")
     r("date.today", lambda: "Today is " + dt.datetime.now().strftime("%A, %-d %B") + ".")
