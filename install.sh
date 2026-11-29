@@ -96,7 +96,7 @@ esac
 EOF
 cat > "$BIN/ori-google-signin" <<EOF
 #!/usr/bin/env bash
-cd "$ORI" && exec "$ORI/venv/bin/python" -m ori.tools.google_signin
+cd "$ORI" && exec "$ORI/venv/bin/python" -m ori.tools.google_signin "\$@"
 EOF
 cat > "$BIN/ori-spotify-signin" <<EOF
 #!/usr/bin/env bash

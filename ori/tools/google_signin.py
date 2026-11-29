@@ -4,6 +4,10 @@ Run on the Pi:   ori-google-signin
 It prints a link. Open it on your phone or laptop, approve, and paste the
 code/URL back when asked. The new token replaces the expired one.
 
+To add another Google account (say your personal one next to school):
+    ori-google-signin --add
+Ori then shows the calendars of every account you've signed in.
+
 Tip: if your Google Cloud OAuth app is still in "Testing", Google expires the
 token every 7 days. In Google Cloud Console > OAuth consent screen, press
 "Publish app" to stop that.
@@ -18,6 +22,13 @@ def main():
     cfg = config.load()["calendar"]
     creds_file = Path(cfg["credentials_file"])
     token_file = Path(cfg["token_file"])
+    if "--add" in sys.argv:
+        n = 2
+        while (config.KEYS_DIR / f"google_token_{n}.json").exists():
+            n += 1
+        config.KEYS_DIR.mkdir(parents=True, exist_ok=True)
+        token_file = config.KEYS_DIR / f"google_token_{n}.json"
+        print("Adding another Google account. Pick the OTHER account on Google's page.\n")
     if not creds_file.exists():
         print(f"Missing {creds_file}. Download an OAuth 'Desktop app' client from Google Cloud Console.")
         return 1

@@ -71,10 +71,17 @@ class CalendarService(QObject):
             self._wake.wait(6 * 3600 if status == "needs_signin" else 600)
             self._wake.clear()
 
-    def _creds(self):
+    def _token_files(self):
+        """The main sign-in plus any extra accounts added with `ori-google-signin --add`."""
+        from ori.core import config
+        main = Path(self.cfg["token_file"])
+        extra = sorted(config.KEYS_DIR.glob("google_token_*.json"))
+        return [main] + [p for p in extra if p != main]
+
+    def _creds(self, path=None):
         from google.oauth2.credentials import Credentials
         from google.auth.transport.requests import Request
-        path = Path(self.cfg["token_file"])
+        path = Path(path or self.cfg["token_file"])
         if not path.exists():
             return None
         creds = Credentials.from_authorized_user_file(str(path))
@@ -94,19 +101,34 @@ class CalendarService(QObject):
                 self.changed.emit([], "needs_signin")
                 return "needs_signin"
             from googleapiclient.discovery import build
-            service = build("calendar", "v3", credentials=creds, cache_discovery=False)
+            services = [build("calendar", "v3", credentials=creds, cache_discovery=False)]
+            for path in self._token_files()[1:]:
+                try:
+                    more = self._creds(path)
+                    if more is not None:
+                        services.append(build("calendar", "v3", credentials=more, cache_discovery=False))
+                except Exception as exc:
+                    log.warning("extra Google account %s: %s (run ori-google-signin --add again)", path.name, exc)
             start, end = self._window()
-            items, page = [], None
-            while True:
-                res = service.events().list(
-                    calendarId="primary", timeMin=start.isoformat(), timeMax=end.isoformat(),
-                    singleEvents=True, orderBy="startTime", maxResults=250, pageToken=page,
-                ).execute()
-                items += res.get("items", [])
-                page = res.get("nextPageToken")
-                if not page or len(items) > 1000:
-                    break
-            self.events = [self._shape(e) for e in items if e.get("status") != "cancelled"]
+            events, seen = [], set()
+            for service, cal in ((s, c) for s in services for c in self._calendars(s)):
+                try:
+                    items = self._list(service, cal["id"], start, end)
+                except Exception as exc:   # one calendar failing shouldn't hide the rest
+                    log.warning("calendar %s failed: %s", cal.get("summary"), exc)
+                    continue
+                for e in items:
+                    key = e.get("iCalUID") or e.get("id")
+                    if e.get("status") == "cancelled" or (key, e.get("start", {}).get("dateTime")) in seen:
+                        continue   # the same meeting on two calendars shows once
+                    seen.add((key, e.get("start", {}).get("dateTime")))
+                    ev = self._shape(e)
+                    ev["calendar"] = cal.get("summaryOverride") or cal.get("summary", "")
+                    if not ev["color"]:
+                        ev["color"] = cal.get("backgroundColor", "")
+                    events.append(ev)
+            events.sort(key=lambda ev: (ev["date"], ev["time"]))
+            self.events = events
             self.changed.emit(self.events, "ok")
             return "ok"
         except Exception as exc:
@@ -118,6 +140,41 @@ class CalendarService(QObject):
             log.warning("calendar fetch failed: %s", exc)
             self.changed.emit(self.events, "error")
             return "error"
+
+    def _calendars(self, service):
+        """Every calendar the account shows (ticked in Google Calendar), or the ones named in ori.toml."""
+        cals, page = [], None
+        while True:
+            res = service.calendarList().list(pageToken=page, minAccessRole="freeBusyReader").execute()
+            cals += res.get("items", [])
+            page = res.get("nextPageToken")
+            if not page:
+                break
+        name = lambda c: (c.get("summaryOverride") or c.get("summary", "")).lower()
+        wanted = [n.lower() for n in self.cfg.get("calendars", [])]
+        hidden = [n.lower() for n in self.cfg.get("hide", [])]
+        if wanted:
+            cals = [c for c in cals if name(c) in wanted or (c.get("primary") and "primary" in wanted)]
+        else:
+            cals = [c for c in cals if c.get("selected") or c.get("primary")]
+        cals = [c for c in cals if name(c) not in hidden]
+        if cals != getattr(self, "_logged", None):
+            self._logged = cals
+            log.info("reading calendars: %s", ", ".join(c.get("summary", "?") for c in cals))
+        return cals or [{"id": "primary", "summary": "primary"}]
+
+    @staticmethod
+    def _list(service, cal_id, start, end):
+        items, page = [], None
+        while True:
+            res = service.events().list(
+                calendarId=cal_id, timeMin=start.isoformat(), timeMax=end.isoformat(),
+                singleEvents=True, orderBy="startTime", maxResults=250, pageToken=page,
+            ).execute()
+            items += res.get("items", [])
+            page = res.get("nextPageToken")
+            if not page or len(items) > 1000:
+                return items
 
     @staticmethod
     def _shape(e):

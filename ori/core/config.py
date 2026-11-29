@@ -60,6 +60,10 @@ DEFAULTS = {
         "token_file": _pick(KEYS_DIR / "google_token.json", LEGACY / "token.json"),
         "credentials_file": _pick(KEYS_DIR / "google_credentials.json", LEGACY / "credentials.json"),
         "days": 3,
+        # Every calendar ticked in Google Calendar's sidebar is shown. To pick by hand,
+        # list names here (e.g. ["Personal", "School"]); "hide" removes some by name.
+        "calendars": [],
+        "hide": [],
     },
     "tuya": {
         "enabled": True,
