@@ -1,7 +1,7 @@
 import QtQuick
 import "."
 
-// One lyric line, MorningBlues style: heavy condensed capitals, rows stacked and
+// One lyric line, MorningBlues style: Playful's typefaces (chosen per line), rows stacked and
 // sized to the same width like a poster, white with a thick dark outline (or plain
 // ink on a light screen). Layouts: stack, split (top + bottom), corner, plain.
 Item {
@@ -53,7 +53,14 @@ Item {
     readonly property color edge: Theme.red ? "#3a0805" : "#121216"
 
     // ---- split the line into balanced rows ----
-    readonly property var words: text.toUpperCase().split(/\s+/).filter(function(w) { return w.length })
+    // Playful's typefaces, chosen per line: bold rounded sans, the same in capitals,
+    // or an italic serif. An emphasised word is always the serif italic in colour.
+    readonly property string face: { var d = Math.random(); return d < 0.22 ? "serif" : d < 0.45 ? "upper" : "sans" }
+    readonly property string family: face === "serif" ? Theme.serifFont : Theme.uiFont
+    readonly property bool italic: face === "serif"
+    readonly property int weight: face === "serif" ? Font.Normal : Font.Black
+    readonly property real tracking: face === "serif" ? 0 : -0.03      // letter spacing, as a share of the size
+    readonly property var words: (face === "upper" ? text.toUpperCase() : text).split(/\s+/).filter(function(w) { return w.length })
     readonly property var rows: {
         var n = words.length, chars = text.length
         var want = layout === "collage" ? (chars <= 12 ? 1 : chars <= 28 ? 2 : 3)
@@ -81,25 +88,28 @@ Item {
 
     // ---- where the block goes ----
     readonly property real blockW: collage ? pieceW
-                                 : layout === "split" ? width * 0.84
-                                 : layout === "corner" ? Math.min(460, width * 0.38)
-                                 : layout === "plain" ? Math.min(640, width * 0.52)
-                                 : Math.min(820, width * 0.66)
-    FontMetrics { id: fm; font.family: Theme.posterFont; font.pixelSize: 100 }
+                                 : layout === "split" ? width * 0.62
+                                 : layout === "corner" ? Math.min(380, width * 0.32)
+                                 : layout === "plain" ? Math.min(560, width * 0.46)
+                                 : Math.min(640, width * 0.52)
+    FontMetrics { id: fm; font.family: line.family; font.italic: line.italic; font.weight: line.weight
+                  font.pixelSize: 100; font.letterSpacing: line.tracking * 100 }
+    FontMetrics { id: fmEm; font.family: Theme.serifFont; font.italic: true; font.pixelSize: 108 }
+    readonly property real emAscent100: fmEm.ascent
     // Letter shapes measured at 100 px; rows scale these to their own size. (Measuring
     // at the row's size went stale: the size isn't known yet when a row is created.)
     function tight100(t) { return fm.tightBoundingRect(t && t.length ? t : "A") }
     readonly property real ascent100: fm.ascent
     function sizeFor(row) {
         var adv = Math.max(1, fm.advanceWidth(row))
-        var max = layout === "collage" ? 150 : layout === "corner" ? 120 : 220
-        return Math.max(46, Math.min(max, 100 * blockW / adv))
+        var max = layout === "collage" ? 96 : layout === "corner" ? 84 : 132
+        return Math.max(40, Math.min(max, 100 * blockW / adv))
     }
     // "plain" uses one size for every row, like normal text.
     readonly property real plainSize: {
         var s = 999
         for (var i = 0; i < rows.length; i++) s = Math.min(s, sizeFor(rows[i]))
-        return Math.min(s, 96)
+        return Math.min(s, 72)
     }
 
     Column {
@@ -200,8 +210,9 @@ Item {
         property int order: 0
         readonly property var ws: row.split(" ")
         readonly property real size: r.host.layout === "plain" ? r.host.plainSize : r.host.sizeFor(row) * r.host.fillScale
-        readonly property real stroke: Math.max(3, size * 0.045)
-        FontMetrics { id: rfm; font.family: Theme.posterFont; font.pixelSize: r.size; font.letterSpacing: r.host.layout === "plain" ? 0 : r.size * 0.01 }
+        readonly property real stroke: Math.max(2, size * (r.host.face === "serif" ? 0.022 : 0.034))
+        FontMetrics { id: rfm; font.family: r.host.family; font.italic: r.host.italic; font.weight: r.host.weight
+                      font.pixelSize: r.size; font.letterSpacing: r.size * r.host.tracking }
         readonly property rect t100: r.host.tight100(row)
         readonly property real k: size / 100
         readonly property real glyphTop: (r.host.ascent100 + t100.y) * k     // Text top -> top of the capitals
@@ -222,6 +233,12 @@ Item {
                     readonly property int seq: r.host.wordSeq(r.order, index)
                     readonly property bool em: seq === r.host.emphasis
                     readonly property real pad: r.stroke * 3 + 4
+                    // emphasised word: serif italic, a touch bigger, sitting on the same baseline
+                    readonly property font wf: w.em
+                        ? Qt.font({ family: Theme.serifFont, italic: true, pixelSize: r.size * 1.08 })
+                        : Qt.font({ family: r.host.family, italic: r.host.italic, weight: r.host.weight,
+                                    pixelSize: r.size, letterSpacing: r.size * r.host.tracking })
+                    readonly property real yOff: w.em ? (r.host.ascent100 - r.host.emAscent100) * r.k : 0
                     width: fillText.implicitWidth; height: r.height
                     opacity: 0
                     transform: [
@@ -236,22 +253,22 @@ Item {
                         layer.enabled: true; layer.smooth: true
                         Text {
                             visible: r.host.outlined
-                            x: w.pad + r.stroke * 1.6; y: w.pad - r.glyphTop + r.stroke * 1.6
-                            text: w.modelData; font: rfm.font; color: Qt.rgba(0, 0, 0, 0.35)
+                            x: w.pad + r.stroke * 1.6; y: w.pad - r.glyphTop + w.yOff + r.stroke * 1.6
+                            text: w.modelData; font: w.wf; color: Qt.rgba(0, 0, 0, 0.3)
                         }
                         Repeater {
                             model: r.host.outlined ? 12 : 0
                             Text {
                                 required property int index
                                 readonly property real a: index * Math.PI * 2 / 12
-                                x: w.pad + Math.cos(a) * r.stroke; y: w.pad - r.glyphTop + Math.sin(a) * r.stroke
-                                text: w.modelData; font: rfm.font; color: r.host.edge
+                                x: w.pad + Math.cos(a) * r.stroke * (w.em ? 0.65 : 1); y: w.pad - r.glyphTop + w.yOff + Math.sin(a) * r.stroke * (w.em ? 0.65 : 1)
+                                text: w.modelData; font: w.wf; color: r.host.edge
                             }
                         }
                         Text {
                             id: fillText
-                            x: w.pad; y: w.pad - r.glyphTop
-                            text: w.modelData; font: rfm.font
+                            x: w.pad; y: w.pad - r.glyphTop + w.yOff
+                            text: w.modelData; font: w.wf
                             color: w.em ? r.host.emphasisColor : r.host.fill
                         }
                     }
