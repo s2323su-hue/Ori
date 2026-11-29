@@ -160,6 +160,8 @@ class Voice:
         self.room = deque(maxlen=750)          # last ~60 s, to learn how quiet the room usually is
         self._ran_long = False
         self.own_audio = False                 # Ori is playing music or a video itself
+        self.own_audio_at_wake = False
+        self._last_threshold = 0.0
         threading.Thread(target=self._watch_audio, name="audio-state", daemon=True).start()
 
         log.info("loading models…")
@@ -318,6 +320,7 @@ class Voice:
             hits = hits + 1 if score >= threshold else 0
             if hits >= (1 if self.own_audio else need):
                 log.info("wake word (%.2f, %d frames)", score, hits)
+                self.own_audio_at_wake = self.own_audio
                 hits = 0
                 self.wake.reset()
                 self.converse()
@@ -331,11 +334,14 @@ class Voice:
             self.tts.earcon("listen")
             audio = self.record(initial_timeout=4.0 if follow_up else 6.0)
             if self.cancelled.is_set() or not audio:
+                if not audio and not self.cancelled.is_set():
+                    log.info("didn't hear you start talking (needed level %.0f)", self._last_threshold)
                 break
             self.state("thinking")
             text = self.transcribe(audio)
             log.info("heard: %r", text)
             if not text:
+                log.info("heard nothing clear; stopped listening")
                 break
             if not follow_up and self._sounds_like_background(text):
                 log.info("ignored: sounded like a TV or song, not someone talking to Ori")
@@ -369,15 +375,21 @@ class Voice:
     def _sounds_like_background(self, text):
         """After a false wake-up, don't answer the TV. A command is fine however it was heard;
         otherwise a recording that never paused, or a long run-on sentence, is background."""
-        if not self.cfg.get("ignore_background", True) or intents.match(text):
-            return False
+        if not self.cfg.get("ignore_background", True) or intents.match(text) or self.own_audio_at_wake:
+            return False   # with Ori's own music on, a long recording is the music, not a TV
         return self._ran_long or len(text.split()) > 22
 
     def record(self, initial_timeout=6.0, silence_s=0.9, max_s=12.0):
         self.mic.flush()
+        # Ori's own music is being paused right now: for the first moment the mic still
+        # hears the song, so don't let that count as you talking.
+        grace = float(self.cfg.get("music_fade_s", 1.0)) if self.own_audio_at_wake else 0.0
         self._ran_long = False
-        floor = sorted(self.noise)[len(self.noise) // 2] if self.noise else 200
-        threshold = max(450.0, floor * 3.5)
+        # How loud counts as "you talking": a few times the quiet room. Use the quieter
+        # part of the last few seconds (not loud music), and never demand a shout.
+        floor = sorted(self.noise)[len(self.noise) // 5] if self.noise else 200
+        cap = float(self.cfg.get("speech_level_max", 1800))
+        threshold = min(cap, max(450.0, floor * 3.5))
         pre = deque(maxlen=4)
         out = []
         started = None
@@ -392,6 +404,14 @@ class Voice:
             level = rms(frame)
             if started is None:
                 pre.append(frame)
+                self.noise.append(level)
+                # Still waiting: if the room got quieter (music stopped), lower the bar to match.
+                if len(pre) == pre.maxlen and now - t0 > max(0.5, grace * 0.8):
+                    recent = sorted(list(self.noise)[-8:])
+                    threshold = min(threshold, max(450.0, recent[len(recent) // 2] * 3.5))
+                self._last_threshold = threshold
+                if now - t0 < grace:
+                    continue
                 if level >= threshold:
                     started = last_voice = now
                     out.extend(pre)
