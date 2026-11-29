@@ -58,7 +58,9 @@ class Mic:
             listing = subprocess.run(["pactl", "list", "short", "sources"], capture_output=True, text=True, timeout=5).stdout
             if source in listing:
                 return source
-            log.warning("mic source %s not found (is echo cancellation loaded?); using default mic", source)
+            mics = [l.split("\t")[1] for l in listing.splitlines() if "\t" in l and ".monitor" not in l]
+            log.warning("mic source %s not found (is echo cancellation loaded?); mics seen: %s; using default mic",
+                        source, ", ".join(mics) or "none")
         except Exception:
             pass
         return "@DEFAULT_SOURCE@"
@@ -151,7 +153,19 @@ class Voice:
     # ---------- main loop ----------
     def run(self):
         threshold = float(self.cfg["wake_threshold"])
+        log.info("listening on mic source: %s", self.mic.source)
+        # once a minute, say how loud the mic is and how close it came to "Hey Ori",
+        # so a dead or wrong microphone shows up in the log
+        report_at, loudest, best = time.monotonic() + 60, 0.0, 0.0
         while True:
+            if time.monotonic() >= report_at:
+                if loudest < 30:
+                    log.warning("mic is silent (loudest %.0f). Is the ReSpeaker plugged in? "
+                                "Check: pactl list short sources", loudest)
+                else:
+                    log.info("listening: loudest sound %.0f, best wake score %.2f (needs %.2f)",
+                             loudest, best, threshold)
+                report_at, loudest, best = time.monotonic() + 60, 0.0, 0.0
             if self.talk_now.is_set():
                 self.talk_now.clear()
                 self.converse()
@@ -160,10 +174,14 @@ class Voice:
                 frame = self.mic.read(0.5)
             except queue.Empty:
                 continue
-            self.noise.append(rms(frame))
+            level = rms(frame)
+            self.noise.append(level)
+            loudest = max(loudest, level)
             if self.wake is None:
                 continue
             scores = self.wake.predict(np.frombuffer(frame, dtype=np.int16))
+            if scores:
+                best = max(best, max(scores.values()))
             if scores and max(scores.values()) >= threshold:
                 log.info("wake word (%.2f)", max(scores.values()))
                 self.wake.reset()
