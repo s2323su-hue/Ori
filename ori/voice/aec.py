@@ -86,6 +86,13 @@ def keep_streams_on_canceller(eq=False):
     return moved
 
 
+def unmute(mic=None):
+    """Make sure neither the ReSpeaker nor the echo-cancelled mic is muted or at 0%."""
+    for src in filter(None, [mic or _pick_mic({}), MIC]):
+        _pactl("set-source-mute", src, "0")
+        _pactl("set-source-volume", src, "100%")
+
+
 def _last_volume():
     """The volume Ori's screen app last set (saved by the volume service)."""
     try:
@@ -136,6 +143,7 @@ def setup(cfg, start_volume=0):
         _pactl("set-default-sink", SPEAKER)
         if mic:
             _pactl("set-default-source", MIC)
+        unmute(mic)
         moved = keep_streams_on_canceller()
         if moved:
             log.info("moved onto the echo canceller: %s", ", ".join(moved))

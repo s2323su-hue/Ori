@@ -89,7 +89,9 @@ class Mic:
     """One long-running parec stream shared by wake word and recording."""
 
     def __init__(self, source):
+        self.wanted = source
         self.source = self._pick(source)
+        self.proc = None
         self.frames = queue.Queue(maxsize=200)
         threading.Thread(target=self._run, name="mic", daemon=True).start()
 
@@ -107,12 +109,20 @@ class Mic:
             pass
         return "@DEFAULT_SOURCE@"
 
+    def restart(self):
+        """Pick the mic again (echo cancellation may have been rebuilt) and reopen the stream."""
+        self.source = self._pick(self.wanted)
+        log.info("reopening the mic: %s", self.source)
+        p = self.proc
+        if p and p.poll() is None:
+            p.terminate()
+
     def _run(self):
-        cmd = ["parec", f"--device={self.source}", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1",
-               "--latency-msec=40"]
         while True:
+            cmd = ["parec", f"--device={self.source}", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1",
+                   "--latency-msec=40"]
             try:
-                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+                proc = self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
                 need = FRAME * 2
                 while True:
                     buf = b""
@@ -274,7 +284,7 @@ class Voice:
         base = float(self.cfg["wake_threshold"])
         need = max(1, int(self.cfg.get("wake_frames", 2)))
         boost = float(self.cfg.get("busy_room_boost", 0.2))
-        threshold, hits, busy_was, frame_no = base, 0, False, 0
+        threshold, hits, busy_was, frame_no, silent_minutes = base, 0, False, 0, 0
         log.info("listening on mic source: %s", self.mic.source)
         # once a minute, say how loud the mic is and how close it came to "Hey Ori",
         # so a dead or wrong microphone shows up in the log
@@ -284,7 +294,15 @@ class Voice:
                 if loudest < 30:
                     log.warning("mic is silent (loudest %.0f). Is the ReSpeaker plugged in? "
                                 "Check: pactl list short sources", loudest)
+                    silent_minutes += 1
+                    from . import aec
+                    aec.unmute()
+                    if silent_minutes in (2, 10):   # still silent: rebuild echo cancellation and reopen the mic
+                        log.warning("mic still silent; resetting echo cancellation and the mic stream")
+                        aec.setup(self.cfg)
+                        self.mic.restart()
                 else:
+                    silent_minutes = 0
                     log.info("listening: loudest sound %.0f, best wake score %.2f (needs %.2f)",
                              loudest, best, threshold)
                 report_at, loudest, best = time.monotonic() + 60, 0.0, 0.0
