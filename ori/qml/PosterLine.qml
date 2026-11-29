@@ -118,7 +118,7 @@ Item {
         spacing: 6
         transform: Translate { id: drift }
         rotation: line.collage ? line.tilt : 0
-        scale: line.collage ? Math.max(0.72, 1 - line.age * 0.06) : 1
+        scale: line.collage ? Math.max(0.8, 1 - line.age * 0.08) : 1
         Behavior on scale { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
         x: line.collage ? Math.max(30, Math.min(line.width - width - 30, line.px))
            : line.layout === "corner" ? 64
@@ -185,7 +185,7 @@ Item {
     }
 
     // collage: older pieces fade back
-    opacity: collage ? (age === 0 ? 1 : Math.max(0.16, 0.72 - age * 0.13)) : 1
+    opacity: collage ? (age === 0 ? 1 : age === 1 ? 0.45 : 0.18) : 1
     Behavior on opacity { NumberAnimation { duration: 700 } }
 
     // ---- leaving ----

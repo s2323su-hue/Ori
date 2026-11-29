@@ -49,14 +49,14 @@ Item {
     onArtworkChanged: shot(true)
 
     // Collage: each line lands in a different ninth of the screen, tilted and sized
-    // its own way; older lines step back and fade; at most six on screen.
+    // its own way; older lines step back and fade fast; at most three on screen.
     function addPiece() {
         var text = index >= 0 && page.lines[index] ? page.lines[index].text : ""
         if (!text.length) return
         var keep = []
         for (var i = 0; i < pieces.length; i++) {
             var age = pieces.length - i
-            if (age >= 6) pieces[i].leave()
+            if (age >= 3) pieces[i].leave()       // only the newest three stay
             else { pieces[i].age = age; pieces[i].z = 100 - age; keep.push(pieces[i]) }
         }
         var cell, tries = 0
