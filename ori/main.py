@@ -335,6 +335,19 @@ def main():
         bridge.set("lyricsStyle", name)
         return ""
     r("ui.lyrics_style", lyrics_style)
+    backdrops = ["plain", "cassette", "mic", "cover"]
+    names = {"plain": "Plain", "cassette": "Cassette", "mic": "Mic", "cover": "Album art"}
+
+    def lyrics_backdrop(name="next"):
+        if name == "next":
+            cur = bridge._lyricsBackdrop
+            name = backdrops[(backdrops.index(cur) + 1) % len(backdrops)] if cur in backdrops else "plain"
+        if name not in backdrops:
+            return f"I don't know a {name} background."
+        bridge.set("lyricsBackdrop", name)
+        bridge.toast.emit("Background: " + names[name])
+        return ""
+    r("ui.lyrics_backdrop", lyrics_backdrop)
     r("ui.lyrics_artwork", lambda on=None: bridge.set("lyricsArtwork", (not bridge._lyricsArtwork) if on is None else bool(on)))
     r("ui.toast", lambda text: bridge.toast.emit(text))
     def system(action):

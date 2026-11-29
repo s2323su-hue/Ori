@@ -28,7 +28,10 @@ Item {
 
     function knob(kind, dir) {
         if (kind === "turn") ori.run("ui.lyrics_style", { name: dir > 0 ? "next" : "previous" })
-        else if (kind === "press") ori.run("ui.lyrics_artwork", {})
+        else if (kind === "press") {
+            if (ori.lyricsStyle === "stage") ori.run("ui.lyrics_backdrop", { name: "next" })
+            else ori.run("ui.lyrics_artwork", {})
+        }
     }
 
     function positionMs() {

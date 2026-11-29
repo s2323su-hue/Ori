@@ -42,15 +42,27 @@ Item {
     }
     onArtworkChanged: shot(true)
 
-    // ---------------- the "music video" behind the words ----------------
+    // ---------------- the backdrop behind the words ----------------
+    // plain = clean paper; cassette / mic = drawn still lifes; cover = the album art.
+    readonly property string backdrop: ori.lyricsBackdrop || "plain"
+    readonly property bool isCover: backdrop === "cover" && art.status === Image.Ready
+    readonly property bool isScene: backdrop === "cassette" || backdrop === "mic"
+    onBackdropChanged: shot(true)
+
+    Rectangle {
+        anchors.fill: parent
+        color: stage.backdrop === "cover" ? "#0d0d10" : Theme.bg
+        Behavior on color { ColorAnimation { duration: 500 } }
+    }
     Item {
         id: camera
         width: parent.width; height: parent.height
         transformOrigin: Item.Center
+        visible: stage.backdrop !== "plain"
         Image {
             id: art
             anchors.fill: parent
-            source: stage.artwork
+            source: stage.backdrop === "cover" ? stage.artwork : ""
             fillMode: Image.PreserveAspectCrop
             sourceSize: Qt.size(1280, 1280)
             asynchronous: true
@@ -59,25 +71,41 @@ Item {
         MultiEffect {
             anchors.fill: parent
             source: art
-            visible: art.status === Image.Ready
+            visible: stage.isCover
             saturation: -0.75                 // mostly black & white, a hint of colour
             contrast: 0.15
             brightness: Theme.dark ? -0.12 : 0.05
         }
+        Image {
+            id: scene
+            anchors.fill: parent
+            source: stage.isScene ? "backdrops/" + stage.backdrop + ".svg" : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(1600, 1000)
+            asynchronous: true
+            visible: false
+        }
+        MultiEffect {
+            anchors.fill: parent
+            source: scene
+            visible: stage.isScene && scene.status === Image.Ready
+            brightness: Theme.dark ? -0.5 : 0       // dimmer in dark mode
+            saturation: Theme.red ? -1 : 0
+        }
     }
-    // Veil so the words always read; heavier for the plain-ink layout.
+    // Veil so the words always read over album art; heavier for the plain-ink layout.
     Rectangle {
         anchors.fill: parent
         color: stage.layout === "plain" ? (Theme.dark ? "#000000" : "#f4f3ef") : "#000000"
-        opacity: art.status !== Image.Ready ? 0
+        opacity: !stage.isCover ? (stage.isScene && stage.layout === "plain" ? 0.35 : 0)
                  : stage.layout === "plain" ? 0.72 : (Theme.dark ? 0.32 : 0.18)
         Behavior on opacity { NumberAnimation { duration: 600 } }
         Behavior on color { ColorAnimation { duration: 600 } }
     }
-    // Soft vignette at top and bottom, like a film frame.
+    // Soft vignette at top and bottom, like a film frame (album art only).
     Rectangle {
         anchors.fill: parent
-        visible: art.status === Image.Ready
+        visible: stage.isCover
         gradient: Gradient {
             GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.35) }
             GradientStop { position: 0.25; color: "transparent" }
@@ -90,13 +118,14 @@ Item {
 
     // Camera moves: a new framing (zoom + position) eased in over several seconds.
     function shot(cut) {
-        var s = 1.08 + Math.random() * 0.32
+        if (backdrop === "plain") { move.stop(); camera.scale = 1; camera.x = 0; camera.y = 0; return }
+        var s = isScene ? 1.03 + Math.random() * 0.12 : 1.08 + Math.random() * 0.32
         var maxX = (s - 1) * width / 2, maxY = (s - 1) * height / 2
         var tx = (Math.random() * 2 - 1) * maxX, ty = (Math.random() * 2 - 1) * maxY
         move.stop()
         if (cut) {
             camera.scale = s + 0.06; camera.x = tx; camera.y = ty
-            flash.restart()
+            if (isCover) flash.restart()
             moveScale.to = s; moveX.to = tx * 0.7; moveY.to = ty * 0.7
         } else {
             moveScale.to = s; moveX.to = tx; moveY.to = ty

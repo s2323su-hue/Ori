@@ -95,6 +95,8 @@ class Bridge(QObject):
     knobs = _prop(bool, "_knobs", knobsChanged)
     lyricsStyleChanged = Signal()
     lyricsStyle = _prop(str, "_lyricsStyle", lyricsStyleChanged)
+    lyricsBackdropChanged = Signal()
+    lyricsBackdrop = _prop(str, "_lyricsBackdrop", lyricsBackdropChanged)
     lyricsArtworkChanged = Signal()
     lyricsArtwork = _prop(bool, "_lyricsArtwork", lyricsArtworkChanged)
     lyricsTuningChanged = Signal()
@@ -158,6 +160,7 @@ class Bridge(QObject):
         self._lyricsTuning = dict(cfg.get("lyrics", {}))
         self._lyricsStyle = cfg.get("lyrics", {}).get("style", "stage")
         self._lyricsArtwork = bool(cfg.get("lyrics", {}).get("artwork", False))
+        self._lyricsBackdrop = cfg.get("lyrics", {}).get("backdrop", "plain")
         self._restore_ui_state()
         self._clockWeight = float(d.get("clock_weight", 8))
         self._clockSize = float(d.get("clock_size", 420))
@@ -177,7 +180,7 @@ class Bridge(QObject):
 
     # ---------- generic setter ----------
     # Choices made on the screen are remembered across restarts.
-    REMEMBER = ("palette", "themeMode", "lyricsStyle", "lyricsArtwork")
+    REMEMBER = ("palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop")
 
     def set(self, name, value):
         if getattr(self, "_" + name) != value:

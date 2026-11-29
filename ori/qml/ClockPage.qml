@@ -60,12 +60,42 @@ Item {
                 spacing: page.sz * 0.18
                 Repeater {
                     model: 2
+                    // The two dots take the colours of the digits either side of them,
+                    // float out of step like the digits, and hop on every second.
                     Rectangle {
+                        id: dot
+                        required property int index
                         width: page.sz * 0.15; height: width; radius: width / 2
-                        // black in light mode, white in dark mode (red at night)
-                        color: Theme.red ? "#ff453a" : Theme.dark ? "#ffffff" : "#17161c"
-                        opacity: Theme.dark ? 0.92 : 1
-                        Behavior on color { ColorAnimation { duration: 600 } }
+                        color: Theme.digits[index === 0 ? 1 : 2]
+                        opacity: 0.95
+                        Behavior on color { ColorAnimation { duration: 700 } }
+                        transform: [ Translate { id: dotFloat }, Translate { id: dotHop } ]
+                        SequentialAnimation {
+                            running: page.visible; loops: Animation.Infinite
+                            PauseAnimation { duration: dot.index * 1300 }
+                            SequentialAnimation {
+                                loops: Animation.Infinite
+                                NumberAnimation { target: dotFloat; property: "y"; to: -page.sz * 0.025; duration: 2100; easing.type: Easing.InOutSine }
+                                NumberAnimation { target: dotFloat; property: "y"; to: page.sz * 0.025; duration: 2100; easing.type: Easing.InOutSine }
+                            }
+                        }
+                        // a little squishy hop each second
+                        Connections {
+                            target: page
+                            function onNowChanged() { if (page.visible) hop.restart() }
+                        }
+                        SequentialAnimation {
+                            id: hop
+                            PauseAnimation { duration: dot.index * 120 }
+                            ParallelAnimation {      // up, a little stretched
+                                NumberAnimation { target: dotHop; property: "y"; to: -page.sz * 0.05; duration: 160; easing.type: Easing.OutQuad }
+                                NumberAnimation { target: dot; property: "scale"; to: 1.12; duration: 160; easing.type: Easing.OutQuad }
+                            }
+                            ParallelAnimation {      // and down with a bounce
+                                NumberAnimation { target: dotHop; property: "y"; to: 0; duration: 520; easing.type: Easing.OutBounce }
+                                NumberAnimation { target: dot; property: "scale"; to: 1.0; duration: 520; easing.type: Easing.OutElastic; easing.amplitude: 1.1; easing.period: 0.4 }
+                            }
+                        }
                     }
                 }
             }
