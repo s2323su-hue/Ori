@@ -62,10 +62,10 @@ Item {
                     model: 2
                     Rectangle {
                         width: page.sz * 0.15; height: width; radius: width / 2
-                        color: Theme.red ? "#ff453a" : "#ffffff"
+                        // black in light mode, white in dark mode (red at night)
+                        color: Theme.red ? "#ff453a" : Theme.dark ? "#ffffff" : "#17161c"
                         opacity: Theme.dark ? 0.92 : 1
-                        border.width: Theme.dark ? 0 : 1
-                        border.color: Qt.rgba(0, 0, 0, 0.05)
+                        Behavior on color { ColorAnimation { duration: 600 } }
                     }
                 }
             }
