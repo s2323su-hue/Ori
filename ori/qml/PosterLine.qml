@@ -100,6 +100,7 @@ Item {
     // at the row's size went stale: the size isn't known yet when a row is created.)
     function tight100(t) { return fm.tightBoundingRect(t && t.length ? t : "A") }
     readonly property real ascent100: fm.ascent
+    readonly property real space100: fm.advanceWidth(" ")
     function sizeFor(row) {
         var adv = Math.max(1, fm.advanceWidth(row))
         var max = layout === "collage" ? 96 : layout === "corner" ? 84 : 132
@@ -223,7 +224,8 @@ Item {
         Row {
             id: wordsRow
             x: r.offsetX
-            spacing: rfm.advanceWidth(" ")
+            // a proper word gap (measured at 100 px and scaled; never tighter than ~a quarter em)
+            spacing: Math.max(r.host.space100 * r.k, r.size * 0.24)
             Repeater {
                 model: r.ws
                 delegate: Item {
