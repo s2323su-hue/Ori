@@ -106,24 +106,36 @@ Item {
         }
     }
 
-    // Instrumental gap: three breathing dots.
+    // Instrumental gap: three music notes that bob and sway, out of step.
     Row {
         anchors.centerIn: parent
-        spacing: 26
+        spacing: 34
         visible: page.synced
                  && (page.gap || (page.index < 0 && !!np.title))
         Repeater {
             model: 3
-            Rectangle {
+            Icon {
+                id: note
                 required property int index
-                width: 26; height: 26; radius: 13
-                color: Theme.lyricAccents[index % Theme.lyricAccents.length]
-                SequentialAnimation on scale {
-                    loops: Animation.Infinite
-                    PauseAnimation { duration: index * 180 }
-                    NumberAnimation { from: 0.6; to: 1.25; duration: 520; easing.type: Easing.InOutSine }
-                    NumberAnimation { from: 1.25; to: 0.6; duration: 520; easing.type: Easing.InOutSine }
-                    PauseAnimation { duration: (2 - index) * 180 }
+                name: index === 1 ? "notes" : "note"
+                width: index === 1 ? 72 : 58; height: width
+                color: Theme.lyricAccents[(index * 2) % Theme.lyricAccents.length]
+                transform: Translate { id: bob }
+                SequentialAnimation {
+                    running: note.visible; loops: Animation.Infinite
+                    PauseAnimation { duration: note.index * 220 }
+                    SequentialAnimation {
+                        loops: Animation.Infinite
+                        ParallelAnimation {
+                            NumberAnimation { target: bob; property: "y"; to: -22; duration: 520; easing.type: Easing.OutQuad }
+                            NumberAnimation { target: note; property: "rotation"; to: note.index % 2 ? -12 : 12; duration: 520; easing.type: Easing.InOutSine }
+                        }
+                        ParallelAnimation {
+                            NumberAnimation { target: bob; property: "y"; to: 0; duration: 620; easing.type: Easing.OutBounce }
+                            NumberAnimation { target: note; property: "rotation"; to: 0; duration: 620; easing.type: Easing.InOutSine }
+                        }
+                        PauseAnimation { duration: 260 }
+                    }
                 }
             }
         }

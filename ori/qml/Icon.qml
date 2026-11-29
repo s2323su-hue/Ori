@@ -85,6 +85,21 @@ Canvas {
             g.beginPath(); g.moveTo(cx - s * 0.25, cy - s * 0.25); g.lineTo(cx + s * 0.25, cy + s * 0.25)
             g.moveTo(cx + s * 0.25, cy - s * 0.25); g.lineTo(cx - s * 0.25, cy + s * 0.25); g.stroke()
             break
+        case "note":       // ♪
+            g.beginPath(); g.ellipse(cx - s * 0.30, cy + s * 0.14, s * 0.30, s * 0.22); g.fill()
+            g.fillRect(cx - s * 0.03, cy - s * 0.38, s * 0.07, s * 0.62)
+            g.beginPath(); g.moveTo(cx + s * 0.04, cy - s * 0.38)
+            g.quadraticCurveTo(cx + s * 0.36, cy - s * 0.26, cx + s * 0.26, cy + s * 0.02)
+            g.quadraticCurveTo(cx + s * 0.24, cy - s * 0.18, cx + s * 0.04, cy - s * 0.20); g.closePath(); g.fill()
+            break
+        case "notes":      // ♫
+            g.beginPath(); g.ellipse(cx - s * 0.42, cy + s * 0.16, s * 0.26, s * 0.19); g.fill()
+            g.beginPath(); g.ellipse(cx + s * 0.08, cy + s * 0.08, s * 0.26, s * 0.19); g.fill()
+            g.fillRect(cx - s * 0.19, cy - s * 0.34, s * 0.06, s * 0.6)
+            g.fillRect(cx + s * 0.31, cy - s * 0.42, s * 0.06, s * 0.6)
+            g.beginPath(); g.moveTo(cx - s * 0.19, cy - s * 0.34); g.lineTo(cx + s * 0.37, cy - s * 0.42)
+            g.lineTo(cx + s * 0.37, cy - s * 0.30); g.lineTo(cx - s * 0.19, cy - s * 0.22); g.closePath(); g.fill()
+            break
         case "alarm":
             g.beginPath(); g.arc(cx, cy + s * 0.04, s * 0.30, 0, Math.PI * 2); g.stroke()
             g.beginPath(); g.moveTo(cx, cy - s * 0.12); g.lineTo(cx, cy + s * 0.06); g.lineTo(cx + s * 0.12, cy + s * 0.14); g.stroke()
