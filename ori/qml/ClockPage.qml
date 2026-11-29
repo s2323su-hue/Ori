@@ -143,7 +143,7 @@ Item {
 
         // Gentle float, like bubbles. Out of step per digit.
         SequentialAnimation {
-            running: page.visible; loops: Animation.Infinite
+            running: d.visible; loops: Animation.Infinite
             PauseAnimation { duration: d.phase }
             SequentialAnimation {
                 loops: Animation.Infinite

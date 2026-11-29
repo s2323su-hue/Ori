@@ -21,6 +21,10 @@ from ..core.config import read_env_file
 from ..core.log import RepeatFilter
 
 log = logging.getLogger("spotify")
+SCOPES_BASIC = "user-read-playback-state user-read-currently-playing user-modify-playback-state"
+SCOPES_FULL = SCOPES_BASIC + (" playlist-read-private playlist-read-collaborative user-library-read"
+                              " user-read-recently-played user-top-read")
+
 EMPTY = {"active": False, "playing": False, "title": "", "artist": "", "album": "",
          "artwork": "", "progress_ms": 0, "duration_ms": 0, "device": "", "track_id": "",
          "stamp": 0.0}
@@ -28,6 +32,7 @@ EMPTY = {"active": False, "playing": False, "title": "", "artist": "", "album": 
 
 class SpotifyService(QObject):
     changed = Signal(dict)
+    browsed = Signal(str, dict)   # view ("home", "search", "playlists", "liked", "detail"), data
     status = Signal(str)          # "", "offline", "needs_signin", "rate_limited"
 
     def __init__(self, cfg, net):
@@ -42,6 +47,8 @@ class SpotifyService(QObject):
         self._backoff_until = 0.0
         self._paused_by_voice = False
         self._repeat = RepeatFilter(log)
+        self.can_browse = False
+        self._device_id = None
         threading.Thread(target=self._run, name="spotify", daemon=True).start()
 
     # ---------- public (any thread) ----------
@@ -100,17 +107,26 @@ class SpotifyService(QObject):
         if not env.get("SPOTIFY_CLIENT_ID"):
             self.status.emit("needs_signin")
             return None
+        import json as _json
         import spotipy
         from spotipy.oauth2 import SpotifyOAuth
+        # Use the browsing scopes only if the saved sign-in already has them; otherwise
+        # stay on playback-only so nothing ever stops to ask for a new sign-in.
+        granted = set()
+        try:
+            granted = set(_json.loads(open(self.cfg["cache_file"]).read()).get("scope", "").split())
+        except (OSError, ValueError):
+            pass
+        self.can_browse = set(SCOPES_FULL.split()) <= granted
         auth = SpotifyOAuth(
             client_id=env["SPOTIFY_CLIENT_ID"],
             client_secret=env.get("SPOTIFY_CLIENT_SECRET", ""),
             redirect_uri=env.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback"),
-            scope="user-read-playback-state user-read-currently-playing user-modify-playback-state",
+            scope=SCOPES_FULL if self.can_browse else SCOPES_BASIC,
             cache_path=self.cfg["cache_file"],
             open_browser=False,
         )
-        self._client = spotipy.Spotify(auth_manager=auth, requests_timeout=6, retries=0)
+        self._client = spotipy.Spotify(auth_manager=auth, requests_timeout=8, retries=0)
         return self._client
 
     def _run(self):
@@ -211,15 +227,42 @@ class SpotifyService(QObject):
             "prev": lambda: sp.previous_track(),
             "seek": lambda: sp.seek_track(arg),
         }
+        if action == "play_uri" and sp is not None:
+            dev = self._local_device(sp)
+            a = arg
+            kw = {"device_id": dev} if dev else {}
+            if a["context_uri"]:
+                kw["context_uri"] = a["context_uri"]
+                if a["uri"] and a["uri"].startswith("spotify:track:"):
+                    kw["offset"] = {"uri": a["uri"]}
+            elif a["uris"]:
+                kw["uris"] = a["uris"]
+                if a["uri"] in a["uris"]:
+                    kw["offset"] = {"position": a["uris"].index(a["uri"])}
+            elif a["uri"].startswith("spotify:track:"):
+                kw["uris"] = [a["uri"]]
+            else:
+                kw["context_uri"] = a["uri"]      # album / artist / playlist
+            sp.start_playback(**kw)
+            return
+        if action == "queue" and sp is not None:
+            dev = self._local_device(sp)
+            sp.add_to_queue(arg, device_id=dev)
+            return
+        if action == "shuffle" and sp is not None:
+            sp.shuffle(arg, device_id=self._local_device(sp))
+            return
         if action == "search" and sp is not None:
             res = sp.search(q=arg, type="track,playlist", limit=1)
+            dev = self._local_device(sp)
             tracks = (res.get("tracks") or {}).get("items") or []
             lists = (res.get("playlists") or {}).get("items") or []
             lists = [p for p in lists if p]
+            kw = {"device_id": dev} if dev else {}
             if tracks:
-                sp.start_playback(uris=[tracks[0]["uri"]])
+                sp.start_playback(uris=[tracks[0]["uri"]], **kw)
             elif lists:
-                sp.start_playback(context_uri=lists[0]["uri"])
+                sp.start_playback(context_uri=lists[0]["uri"], **kw)
             return
         try:
             if sp is None:
@@ -244,3 +287,177 @@ class SpotifyService(QObject):
                 self.status.emit("soloist_signin")
             raise RuntimeError("Soloist: " + (msg or "failed"))
         return result.stdout
+
+
+    # =====================================================================
+    # Browsing: what's shown on the Browse screen, and playing from it.
+    # Spotify's 2026 Development Mode limits apply: search returns at most 10 per
+    # type, and only your own playlists can be opened as a track list (any
+    # playlist can still be played).
+    # =====================================================================
+    def browse(self, view, **args):
+        threading.Thread(target=self._browse, args=(view, args), daemon=True).start()
+
+    def _browse(self, view, args):
+        sp = self._client_or_none()
+        if sp is None:
+            self.browsed.emit(view, {"error": "signin"})
+            return
+        if not self.can_browse:
+            self.browsed.emit(view, {"error": "scopes"})
+            return
+        try:
+            data = getattr(self, "_view_" + view)(sp, **args)
+            self.browsed.emit(view, data)
+        except Exception as exc:
+            code = getattr(exc, "http_status", None)
+            log.warning("browse %s failed: %s", view, exc)
+            self.browsed.emit(view, {"error": "forbidden" if code == 403 else "failed", "message": str(exc)[:120]})
+
+    # ---------- shaping Spotify's objects into simple cards ----------
+    @staticmethod
+    def _img(images, small=False):
+        images = images or []
+        if not images:
+            return ""
+        return (images[-1] if small and len(images) > 1 else images[0]).get("url", "")
+
+    def _card(self, o):
+        if not o:
+            return None
+        kind = o.get("type")
+        if kind == "track":
+            album = o.get("album") or {}
+            return {"type": "track", "id": o.get("id"), "uri": o.get("uri"), "name": o.get("name", ""),
+                    "sub": ", ".join(a.get("name", "") for a in o.get("artists", [])),
+                    "image": self._img(album.get("images"), small=True), "ms": o.get("duration_ms", 0),
+                    "album_uri": album.get("uri", "")}
+        if kind == "album":
+            return {"type": "album", "id": o.get("id"), "uri": o.get("uri"), "name": o.get("name", ""),
+                    "sub": ", ".join(a.get("name", "") for a in o.get("artists", [])),
+                    "image": self._img(o.get("images"))}
+        if kind == "artist":
+            return {"type": "artist", "id": o.get("id"), "uri": o.get("uri"), "name": o.get("name", ""),
+                    "sub": "Artist", "image": self._img(o.get("images"))}
+        if kind == "playlist":
+            owner = (o.get("owner") or {})
+            return {"type": "playlist", "id": o.get("id"), "uri": o.get("uri"), "name": o.get("name", ""),
+                    "sub": owner.get("display_name") or "Playlist", "image": self._img(o.get("images")),
+                    "own": owner.get("id") == getattr(self, "_me", None) or bool(o.get("collaborative"))}
+        return None
+
+    def _cards(self, objs):
+        return [c for c in (self._card(o) for o in objs or []) if c]
+
+    def _my_id(self, sp):
+        if getattr(self, "_me", None) is None:
+            self._me = (sp.me() or {}).get("id")
+        return self._me
+
+    # ---------- views ----------
+    def _view_home(self, sp):
+        self._my_id(sp)
+        recent, seen = [], set()
+        for row in (sp.current_user_recently_played(limit=30) or {}).get("items", []):
+            # show the album/playlist you were in, if any, otherwise the song
+            ctx = row.get("context") or {}
+            key = ctx.get("uri") or (row.get("track") or {}).get("uri")
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            card = self._card(row.get("track"))
+            if card:
+                if ctx.get("uri"):
+                    card["context_uri"] = ctx["uri"]
+                recent.append(card)
+            if len(recent) >= 12:
+                break
+        artists = self._cards((sp.current_user_top_artists(limit=12, time_range="short_term") or {}).get("items"))
+        playlists = self._cards((sp.current_user_playlists(limit=20) or {}).get("items"))
+        return {"recent": recent, "artists": artists, "playlists": playlists}
+
+    def _view_playlists(self, sp):
+        self._my_id(sp)
+        items, offset = [], 0
+        while offset < 200:
+            page = sp.current_user_playlists(limit=50, offset=offset) or {}
+            items += page.get("items", [])
+            if not page.get("next"):
+                break
+            offset += 50
+        return {"items": self._cards(items)}
+
+    def _view_liked(self, sp):
+        rows = (sp.current_user_saved_tracks(limit=50) or {}).get("items", [])
+        return {"items": self._cards([r.get("track") for r in rows])}
+
+    def _view_search(self, sp, query=""):
+        query = (query or "").strip()
+        if not query:
+            return {"query": "", "tracks": [], "artists": [], "albums": [], "playlists": []}
+        res = sp.search(q=query, type="track,artist,album,playlist", limit=10) or {}
+        pick = lambda k: self._cards((res.get(k) or {}).get("items"))
+        return {"query": query, "tracks": pick("tracks"), "artists": pick("artists"),
+                "albums": pick("albums"), "playlists": pick("playlists")}
+
+    def _view_detail(self, sp, uri=""):
+        kind, _, ident = uri.replace("spotify:", "").partition(":")
+        if kind == "album":
+            a = sp.album(ident)
+            tracks = []
+            for t in (a.get("tracks") or {}).get("items", []):
+                t = dict(t, album={"images": a.get("images"), "uri": a.get("uri")})
+                tracks.append(self._card(t))
+            head = self._card(a)
+            return {"head": head, "tracks": [t for t in tracks if t], "context_uri": a.get("uri"), "albums": []}
+        if kind == "artist":
+            a = sp.artist(ident)
+            albums = sp._get(f"artists/{ident}/albums", include_groups="album,single", limit=20) or {}
+            return {"head": self._card(a), "tracks": [], "albums": self._cards(albums.get("items")),
+                    "context_uri": a.get("uri")}
+        if kind == "playlist":
+            p = sp.playlist(ident)
+            head = self._card(p)
+            tracks, note = [], ""
+            try:
+                page = sp._get(f"playlists/{ident}/items", limit=100) or {}
+                for row in page.get("items", []):
+                    tracks.append(self._card(row.get("item") or row.get("track")))
+            except Exception as exc:
+                if getattr(exc, "http_status", None) != 403:
+                    raise
+                note = "Spotify only lets Ori list songs in your own playlists. Tap play to hear this one."
+            return {"head": head, "tracks": [t for t in tracks if t], "context_uri": p.get("uri"),
+                    "albums": [], "note": note}
+        if kind == "collection":   # liked songs
+            liked = self._view_liked(sp)["items"]
+            return {"head": {"type": "liked", "name": "Liked Songs", "sub": "Your library", "image": ""},
+                    "tracks": liked, "context_uri": "", "albums": []}
+        return {"error": "failed"}
+
+    # ---------- playing ----------
+    def _local_device(self, sp):
+        """The Ori speaker's Spotify Connect id (Soloist shows up as 'AI Clock')."""
+        try:
+            for d in (sp.devices() or {}).get("devices", []):
+                if (d.get("name") or "").casefold() == self.cfg["local_device"].casefold():
+                    self._device_id = d.get("id")
+                    return self._device_id
+        except Exception:
+            pass
+        return self._device_id
+
+    def play_uri(self, uri, context_uri="", uris=None):
+        self._jobs.put(("play_uri", {"uri": uri, "context_uri": context_uri, "uris": uris or []}))
+        self._wake.set()
+        return ""
+
+    def queue_uri(self, uri):
+        self._jobs.put(("queue", uri))
+        self._wake.set()
+        return "Added to queue."
+
+    def set_shuffle(self, on):
+        self._jobs.put(("shuffle", bool(on)))
+        self._wake.set()
+        return ""

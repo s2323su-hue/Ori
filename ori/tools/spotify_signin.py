@@ -5,6 +5,8 @@ Run on the Pi:   ori-spotify-signin
 import sys
 
 from ori.core import config
+from ori.core.ipc import IPCClient
+from ori.services.spotify import SCOPES_FULL
 
 
 def main():
@@ -17,13 +19,14 @@ def main():
     auth = SpotifyOAuth(
         client_id=env["SPOTIFY_CLIENT_ID"], client_secret=env.get("SPOTIFY_CLIENT_SECRET", ""),
         redirect_uri=env.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:8888/callback"),
-        scope="user-read-playback-state user-read-currently-playing user-modify-playback-state",
-        cache_path=cfg["cache_file"], open_browser=False)
+        scope=SCOPES_FULL,   # playback + reading your playlists, liked songs and history
+        cache_path=cfg["cache_file"], open_browser=False, show_dialog=True)
     print("Open this link, approve, then paste the full address you land on:\n")
     print(auth.get_authorize_url())
     url = input("\nPaste here: ").strip()
     auth.get_access_token(auth.parse_response_code(url), as_dict=False)
-    print("Done. Spotify is signed in.")
+    IPCClient(config.SOCKET_PATH, timeout=3).command("spotify.reload")
+    print("Done. Spotify is signed in, and Ori can now browse your library.")
     return 0
 
 

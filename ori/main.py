@@ -111,6 +111,21 @@ def main():
     spotify.changed.connect(on_track)
     spotify.status.connect(lambda s: bridge.set("spotifyStatus", s))
 
+    def on_browsed(view, data):
+        b = dict(bridge._browse)
+        b[view] = data
+        b["loading"] = "" if b.get("loading") == view else b.get("loading", "")
+        bridge.set("browse", b)
+    spotify.browsed.connect(on_browsed)
+
+    def browse(view, query="", uri=""):
+        b = dict(bridge._browse)
+        b["loading"] = view
+        bridge.set("browse", b)
+        args = {"query": query} if view == "search" else {"uri": uri} if view == "detail" else {}
+        spotify.browse(view, **args)
+        return ""
+
     def on_lyrics(key, lines, status):
         bridge.set("lyrics", lines)
         bridge.set("lyricsStatus", status)
@@ -256,6 +271,11 @@ def main():
     r("music.seek", lambda ms: spotify.seek(ms))
     r("music.search", lambda query: spotify.search_and_play(query))
     r("music.what", spotify.describe)
+    r("spotify.browse", browse)
+    r("spotify.reload", lambda: setattr(spotify, "_client", None) or "")
+    r("spotify.play", lambda uri, context_uri="", uris=None: spotify.play_uri(uri, context_uri, uris))
+    r("spotify.queue", lambda uri: spotify.queue_uri(uri))
+    r("spotify.shuffle", lambda on=True: spotify.set_shuffle(on))
     r("music.duck", spotify.duck_for_voice)
     r("music.resume", spotify.resume_after_voice)
 

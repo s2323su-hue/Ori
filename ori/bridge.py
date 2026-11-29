@@ -44,6 +44,8 @@ class Bridge(QObject):
     spotifyStatusChanged = Signal()
     spotifyStatus = _prop(str, "_spotifyStatus", spotifyStatusChanged)
 
+    browseChanged = Signal()
+    browse = _prop("QVariantMap", "_browse", browseChanged)
     lyricsChanged = Signal()
     lyrics = _prop("QVariantList", "_lyrics", lyricsChanged)
     lyricsStatusChanged = Signal()
@@ -132,6 +134,7 @@ class Bridge(QObject):
         self._nowPlaying = {}
         self._spotifyStatus = ""
         self._lyrics = []
+        self._browse = {}
         self._lyricsStatus = "none"
         self._lyricsKey = ""
         self._weather = {}

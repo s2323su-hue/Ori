@@ -11,6 +11,10 @@ Item {
     property bool symbols: false
     height: 330
     signal hideRequested()
+    signal accepted()
+    // When set (e.g. Ori's own search box), keys edit this item's text directly;
+    // otherwise they're sent as key presses to whatever has focus (web pages).
+    property Item target: null
 
     readonly property var letters: [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "⌫"],
@@ -27,13 +31,19 @@ Item {
     readonly property var rows: symbols ? syms : letters
 
     function press(k) {
+        if (target) {
+            if (k === "⌫") { target.text = target.text.slice(0, -1); return }
+            if (k === "↵") { kb.accepted(); return }
+        }
         if (k === "⌫") ori.press_key("Backspace")
         else if (k === "↵") ori.press_key("Enter")
         else if (k === "⇧") { if (shift) caps = !caps; shift = !shift || caps }
         else if (k === "123" || k === "ABC") symbols = !symbols
         else if (k === "▾") kb.hideRequested()
         else {
-            ori.type_text(shift && k.length === 1 ? k.toUpperCase() : k)
+            var ch = shift && k.length === 1 ? k.toUpperCase() : k
+            if (target) target.text += ch
+            else ori.type_text(ch)
             if (shift && !caps) shift = false
         }
     }
@@ -99,7 +109,7 @@ Item {
                             onReleased: repeat.stop()
                             onCanceled: repeat.stop()
                         }
-                        Timer { id: repeat; interval: 70; repeat: true; onTriggered: ori.press_key("Backspace") }
+                        Timer { id: repeat; interval: 70; repeat: true; onTriggered: kb.press("⌫") }
                     }
                 }
             }

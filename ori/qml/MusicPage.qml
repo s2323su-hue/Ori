@@ -7,6 +7,8 @@ Item {
     readonly property var np: ori.nowPlaying
     readonly property bool hasTrack: np.title !== undefined && np.title !== ""
     property real progress: 0   // ms, interpolated between polls
+    property bool browsing: false      // the Spotify browser is open over Now Playing
+    onVisibleChanged: if (!visible) browsing = false
 
     function knob(kind, dir) {
         if (kind === "turn") ori.run("music.seek", { ms: Math.max(0, progress + dir * 10000) })
@@ -161,8 +163,27 @@ Item {
         Item { width: 1; height: 30 }
         Row {
             spacing: 14
+            Pill { text: "Browse"; icon: "plus"; height: 54; fontSize: 19; on: true; onClicked: page.browsing = true }
             Pill { text: "Lyrics"; height: 54; fontSize: 19; onClicked: ori.go("lyrics") }
             Pill { text: np.device ? "On " + np.device : "Spotify"; height: 54; fontSize: 19; visible: page.hasTrack }
         }
+    }
+
+    // Spotify browser, sliding up over Now Playing.
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.bg
+        visible: browser.y < page.height
+        y: browser.y
+        z: 10
+    }
+    Loader {
+        id: browser
+        width: page.width; height: page.height
+        y: page.browsing ? 0 : page.height
+        z: 11
+        active: page.browsing || y < page.height
+        Behavior on y { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+        sourceComponent: BrowseView { onCloseRequested: page.browsing = false }
     }
 }

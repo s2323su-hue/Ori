@@ -54,7 +54,7 @@ If you reset your Google or Spotify secrets, sign in again with `ori-google-sign
 There are seven pages: **Clock · Music · Lyrics · Rooms · Watch · Calendar · Today**. Tap the dock or swipe left and right to move between them.
 
 - **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change. Under `[display]` you can set `clock_font` (`"Fredoka"` for bubbly, `"Nunito"` for narrower), `clock_size` (default 420) and `clock_weight` (extra thickness, default 8).
-- **Music** shows the album art, a scrubber, the playback controls and volume.
+- **Music** shows the album art, a scrubber, the playback controls and volume. **Browse** opens a Spotify browser: Home (recently played, top artists, your playlists), Playlists, Liked songs and Search, plus album, artist and playlist pages. Tap to play on Ori's speaker, press and hold a song to add it to the queue. The first time, run `ori-spotify-signin` once to give Ori permission to read your library. Spotify's 2026 rules for hobby apps apply: search shows up to 10 results of each kind, and only your own playlists open as a song list (others can still be played).
 - **Lyrics** has three styles. Swipe up or down (or turn knob 2) to switch, and Ori remembers your pick:
   - **Playful**: one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word.
   - **Typewriter**: one line at a time, typed out letter by letter in a clean plain typeface.
