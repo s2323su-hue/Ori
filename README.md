@@ -93,6 +93,8 @@ Ori handles music, volume, lights and scenes, alarms, timers, the time, the weat
 
 Anything else goes to the language model on the Hailo-10H AI HAT, which either picks one of Ori's actions or answers. So "I need something to help me concentrate" plays a focus playlist, "recommend me a song" plays one, "I'm bored, let's watch something" opens YouTube and "it's too loud" turns it down. Set `ai_actions = false` under `[voice]` to only chat. The AI runs on the HAT through hailo-ollama (port 8000) and answers in one sentence; Ori says "Hmm, let me think" while it works. It uses the fast `qwen2.5-instruct:1.5b` model; for smarter but slower answers set `ollama_model = "llama3.2:3b"` under `[voice]`.
 
+**False wake-ups.** Only a human voice can wake Ori, "Hey Ori" has to score on two frames in a row, and when a TV or music makes the room louder than usual, the wake word has to be clearer. If Ori does wake up by mistake, it stays quiet when what it heard never paused or rambled on and wasn't a command. Tune under `[voice]`: `wake_threshold` (0.5; higher = harder to wake), `wake_frames` (2), `busy_room_boost` (0.2), `wake_vad` (0.5, 0 = off), `ignore_background`. The log shows the best wake score each minute and when the room counts as busy.
+
 To keep only the commands, set `use_ai_fallback = false` under `[voice]`. To turn voice off entirely, set `enabled = false`.
 
 Some example phrases:
