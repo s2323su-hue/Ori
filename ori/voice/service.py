@@ -177,12 +177,19 @@ class Voice:
         IPCServer(config.RUNTIME_DIR / "ori-voice.sock", d, lambda e: None).start()
 
     def _watch_audio(self):
+        from . import aec
+        n = 0
         while True:
             try:
                 r = self.ui.command("audio.state")
                 self.own_audio = bool(r.get("music") or r.get("video"))
             except Exception:
                 self.own_audio = False
+            n += 1
+            if self.cfg.get("echo_cancel", True) and (n % 5 == 0 or self.own_audio and n % 2 == 0):
+                moved = aec.keep_streams_on_canceller()
+                if moved:
+                    log.info("moved %s onto the echo canceller so Ori can hear over it", ", ".join(moved))
             time.sleep(2)
 
     def _wake_path(self):
@@ -219,6 +226,11 @@ class Voice:
         if vad > 0:
             # Silero voice check: only a human voice can wake Ori, not music beats or clatter.
             try:
+                try:   # Speex noise suppression helps the wake word through steady music
+                    return Model(wakeword_models=[str(path)], inference_framework="onnx", vad_threshold=vad,
+                                 enable_speex_noise_suppression=bool(self.cfg.get("wake_noise_suppression", True)))
+                except Exception as exc:
+                    log.info("speex noise suppression unavailable (%s)", exc)
                 return Model(wakeword_models=[str(path)], inference_framework="onnx", vad_threshold=vad)
             except Exception as exc:
                 log.info("wake word voice check unavailable (%s); running without it", exc)
@@ -280,7 +292,7 @@ class Voice:
                     # The loud sound is Ori's own music, which echo cancellation removes from
                     # the mic, so be a little MORE sensitive, not less.
                     busy = "own"
-                    threshold = float(self.cfg.get("wake_threshold_music", 0.4))
+                    threshold = float(self.cfg.get("wake_threshold_music", 0.35))
                 else:
                     threshold = min(0.95, base + boost) if busy else base
                 if busy != busy_was:
@@ -293,7 +305,7 @@ class Voice:
             # A real "Hey Ori" scores high for a few frames in a row; a word on the TV
             # that only sounds a bit like it usually blips for one.
             hits = hits + 1 if score >= threshold else 0
-            if hits >= need:
+            if hits >= (1 if self.own_audio else need):
                 log.info("wake word (%.2f, %d frames)", score, hits)
                 hits = 0
                 self.wake.reset()

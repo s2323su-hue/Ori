@@ -109,7 +109,7 @@ DEFAULTS = {
         "ignore_background": True,   # after a false wake-up, stay quiet instead of answering the TV
         "mic_source": "ori_aec_mic",
         "echo_cancel": True,         # Ori sets up echo cancellation itself so it can hear you over music
-        "wake_threshold_music": 0.4, # wake word sensitivity while Ori itself is playing music
+        "wake_threshold_music": 0.35, # wake word sensitivity while Ori itself is playing music
         "whisper_model": "base.en",
         "piper_model": _pick(MODELS_DIR / "voices" / "en_US-lessac-medium.onnx", LEGACY / "voices" / "en_US-lessac-medium.onnx"),
         "pitch": 320,                # only for voice_style = "ori"
