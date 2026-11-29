@@ -29,12 +29,47 @@ HERE = Path(__file__).resolve().parent
 PAGES = ["clock", "music", "lyrics", "rooms", "watch", "calendar", "today"]
 
 
+def _init_web_engine(log):
+    """Built-in web player (YouTube, Netflix, Disney+). Must run before QGuiApplication.
+    Points Qt's web engine at the Widevine library that Chromium's package installed."""
+    import glob
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    found = sorted(glob.glob("/opt/WidevineCdm/_platform_specific/*/libwidevinecdm.so")
+                   + glob.glob("/usr/lib/chromium*/WidevineCdm/_platform_specific/*/libwidevinecdm.so"))
+    if found and "--widevine-path" not in flags:
+        flags += f" --widevine-path={found[0]}"
+    flags += " --autoplay-policy=no-user-gesture-required"
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags.strip()
+    try:
+        from PySide6.QtWebEngineQuick import QtWebEngineQuick
+        QtWebEngineQuick.initialize()
+        log.info("web engine ready (widevine: %s)", "yes" if found else "no")
+        return True
+    except Exception as exc:
+        log.warning("built-in web player unavailable (%s); video apps will use Chromium", exc)
+        return False
+
+
+def _init_keyboard(log):
+    """Use Qt's on-screen keyboard if it's installed (needed to type on a touch screen)."""
+    import PySide6
+    plugin_dirs = [Path(PySide6.__file__).parent / "Qt" / "plugins" / "platforminputcontexts",
+                   Path("/usr/lib/aarch64-linux-gnu/qt6/plugins/platforminputcontexts")]
+    if any(any(d.glob("*virtualkeyboard*")) for d in plugin_dirs if d.exists()):
+        os.environ.setdefault("QT_IM_MODULE", "qtvirtualkeyboard")
+        return True
+    log.info("Qt virtual keyboard not found; typing needs a real keyboard")
+    return False
+
+
 def main():
     cfg = config.load()
     log = logsetup.setup("ori", cfg["logging"]["debug"])
     log.info("Ori starting")
 
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+    web_ok = _init_web_engine(log)
+    keyboard_ok = _init_keyboard(log)
     app = QGuiApplication(sys.argv)
     app.setApplicationName("Ori")
     app.setOrganizationName("Softline Studios")
@@ -58,7 +93,7 @@ def main():
     rooms = TuyaService(cfg["tuya"], net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))
-    apps = AppService(cfg["apps"])
+    apps = AppService(cfg["apps"], builtin_ok=web_ok)
     knobs = EncoderService(cfg["encoders"]["port"], cfg["encoders"]["baud"])
     voice = IPCClient(config.RUNTIME_DIR / "ori-voice.sock", timeout=2)
 
@@ -107,7 +142,9 @@ def main():
     volume.changed.connect(on_volume)
     bridge.set("volume", volume.level)
 
-    def on_app(name):
+    def on_app(name, mode, url):
+        bridge.set("appUrl", url)
+        bridge.set("appMode", mode)
         bridge.set("app", name)
         if name:
             spotify.pause()
@@ -248,6 +285,8 @@ def main():
     engine = QQmlApplicationEngine()
     engine.warnings.connect(lambda ws: [log.warning("QML: %s", w.toString()) for w in ws])
     engine.rootContext().setContextProperty("ori", bridge)
+    engine.rootContext().setContextProperty("webEngineAvailable", web_ok)
+    engine.rootContext().setContextProperty("keyboardAvailable", keyboard_ok)
     engine.addImportPath(str(HERE / "qml"))
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():

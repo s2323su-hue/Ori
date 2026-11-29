@@ -7,6 +7,11 @@ from concurrent.futures import Future
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 
 
+# Netflix and Disney+ are happiest when the browser says it's a Chromebook.
+CHROMEOS_UA = ("Mozilla/5.0 (X11; CrOS aarch64 15917.71.0) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+
+
 def _prop(kind, attr, signal):
     return Property(kind, lambda self: getattr(self, attr), notify=signal)
 
@@ -62,6 +67,11 @@ class Bridge(QObject):
     volumeMax = Property(int, lambda self: int(self.cfg["audio"].get("volume_max", 100)), constant=True)
     appChanged = Signal()
     app = _prop(str, "_app", appChanged)
+    appModeChanged = Signal()
+    appMode = _prop(str, "_appMode", appModeChanged)
+    appUrlChanged = Signal()
+    appUrl = _prop(str, "_appUrl", appUrlChanged)
+    webAgent = Property(str, lambda self: self.cfg["apps"].get("user_agent") or CHROMEOS_UA, constant=True)
     appsStatusChanged = Signal()
     appsStatus = _prop("QVariantMap", "_appsStatus", appsStatusChanged)
     voiceChanged = Signal()
@@ -123,6 +133,8 @@ class Bridge(QObject):
         self._muted = False
         self._voice = {"state": "idle"}
         self._app = ""
+        self._appMode = ""
+        self._appUrl = ""
         self._appsStatus = {}
         self._knobs = False
         self._lyricsTuning = dict(cfg.get("lyrics", {}))

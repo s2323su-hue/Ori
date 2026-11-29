@@ -107,12 +107,21 @@ Window {
     // ---------- video apps ----------
     // A full-screen Ori stays above new windows, so Ori steps aside while YouTube,
     // Netflix or Disney+ is open, and comes back when the app closes (knob 1).
-    Timer { id: hideForApp; interval: 1200; onTriggered: if (ori.app !== "") win.hide() }
+    // Built-in player (only loaded if this Qt has a web engine).
+    Loader { anchors.fill: parent; z: 40; source: webEngineAvailable ? "WebPlayer.qml" : "" }
+    // On-screen keyboard for signing in, if Qt's virtual keyboard is installed.
+    Loader { id: keyboard; z: 95; width: parent.width; source: keyboardAvailable ? "Keyboard.qml" : "" }
+
+    // Chromium mode: Ori steps aside so the browser isn't hidden behind it.
+    Timer { id: hideForApp; interval: 1200; onTriggered: if (ori.app !== "" && ori.appMode === "chromium") win.hide() }
     Connections {
         target: ori
         function onAppChanged() {
-            if (ori.app !== "") hideForApp.restart()
-            else { hideForApp.stop(); win.showFullScreen(); win.raise(); win.requestActivate() }
+            if (ori.app === "") {
+                hideForApp.stop(); win.showFullScreen(); win.raise(); win.requestActivate()
+            } else if (ori.appMode === "chromium") {
+                hideForApp.restart()
+            }
         }
     }
 

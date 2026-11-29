@@ -19,3 +19,5 @@ LyricsPlayful 1.0 LyricsPlayful.qml
 LyricsType 1.0 LyricsType.qml
 LyricsCollage 1.0 LyricsCollage.qml
 WatchPage 1.0 WatchPage.qml
+WebPlayer 1.0 WebPlayer.qml
+Keyboard 1.0 Keyboard.qml

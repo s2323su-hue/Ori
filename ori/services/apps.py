@@ -1,7 +1,8 @@
-"""Streaming apps (YouTube, Netflix, Disney+) opened full-screen in Chromium.
+"""Streaming apps (YouTube, Netflix, Disney+).
 
-Ori's own web engine can't play Netflix or Disney+ (they need Widevine DRM),
-so Ori starts Chromium in app mode on top of itself and watches the process.
+By default they play inside Ori, in its built-in web engine (with Widevine for
+Netflix and Disney+). Any app can be switched to full-screen Chromium instead
+in ori.toml:  [apps] chromium = ["netflix"]
 Knob 1 press, the voice command "close", or app.close brings Ori back.
 
 Needs:  sudo apt install chromium libwidevinecdm0
@@ -30,11 +31,12 @@ WIDEVINE_PATHS = ["/opt/WidevineCdm", "/usr/lib/chromium/WidevineCdm", "/usr/lib
 
 
 class AppService(QObject):
-    changed = Signal(str)          # id of the app that's open, or ""
+    changed = Signal(str, str, str)   # app id ("" when closed), mode ("builtin" | "chromium"), url
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, builtin_ok=True):
         super().__init__()
         self.cfg = cfg
+        self.builtin_ok = builtin_ok
         self.proc = None
         self.current = ""
         self.browser = shutil.which("chromium") or shutil.which("chromium-browser")
@@ -43,16 +45,20 @@ class AppService(QObject):
 
     def status(self):
         drm = any(Path(p).exists() for p in WIDEVINE_PATHS)
-        return {"browser": bool(self.browser), "drm": drm}
+        return {"browser": bool(self.browser) or self.builtin_ok, "drm": drm}
 
     def open(self, app):
         app = app.lower().replace("+", "").replace(" ", "").replace("plus", "")
         if app not in APPS:
             return f"I don't know {app}."
-        if not self.browser:
-            return "Chromium isn't installed. Run: sudo apt install chromium libwidevinecdm0"
         self.close()
         url = self.cfg.get(app + "_url") or APPS[app]["url"]
+        if self.builtin_ok and app not in self.cfg.get("chromium", []):
+            self.current = app
+            self.changed.emit(app, "builtin", url)
+            return f"Opening {APPS[app]['name']}."
+        if not self.browser:
+            return "Chromium isn't installed. Run: sudo apt install chromium libwidevinecdm0"
         cmd = [
             self.browser,
             f"--app={url}",
@@ -77,7 +83,7 @@ class AppService(QObject):
         self.proc = subprocess.Popen(cmd, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
         logfile.close()
         self.current = app
-        self.changed.emit(app)
+        self.changed.emit(app, "chromium", url)
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
         return f"Opening {APPS[app]['name']}."
 
@@ -96,7 +102,7 @@ class AppService(QObject):
         self.proc = None
         if self.current:
             self.current = ""
-            self.changed.emit("")
+            self.changed.emit("", "", "")
         return "Okay." if was_open else ""
 
     def _watch(self, proc):
@@ -104,4 +110,4 @@ class AppService(QObject):
         if proc is self.proc:       # closed from inside the browser
             self.proc = None
             self.current = ""
-            self.changed.emit("")
+            self.changed.emit("", "", "")
