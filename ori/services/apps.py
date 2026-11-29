@@ -49,6 +49,7 @@ class AppService(QObject):
         self.profile = DATA_DIR / "browser"      # keeps you signed in between launches
         self.profile.mkdir(parents=True, exist_ok=True)
         self.signin_profile = DATA_DIR / "signin-browser"
+        self._kb = None
         self._signing_in = False
 
     def status(self):
@@ -82,6 +83,7 @@ class AppService(QObject):
             "--autoplay-policy=no-user-gesture-required",
             "--force-device-scale-factor=" + str(self.cfg.get("zoom", 1.0)),
             "--touch-events=enabled",
+            "--enable-wayland-ime", "--wayland-text-input-version=3",   # on-screen keyboard
         ]
         cmd += self.cfg.get("extra_flags", [])    # e.g. ["--disable-gpu"] if the screen stays white
         ua = self.cfg.get(app + "_agent") or self.cfg.get("user_agent")
@@ -96,9 +98,27 @@ class AppService(QObject):
         self.proc = subprocess.Popen(cmd, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
         logfile.close()
         self.current = app
+        self._keyboard(True)
         self.changed.emit(app, "chromium", url)
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
         return f"Opening {APPS[app]['name']}."
+
+    def _keyboard(self, on):
+        """The Pi's on-screen keyboard (Squeekboard) for Chromium, which can't use Ori's."""
+        if on:
+            if self._kb is None and shutil.which("squeekboard"):
+                running = subprocess.run(["pgrep", "-x", "squeekboard"], capture_output=True).returncode == 0
+                if not running:
+                    self._kb = subprocess.Popen(["squeekboard"], stdout=subprocess.DEVNULL,
+                                                stderr=subprocess.DEVNULL, start_new_session=True)
+            elif not shutil.which("squeekboard"):
+                log.warning("squeekboard not installed; no on-screen keyboard in Chromium")
+        elif self._kb is not None:
+            try:
+                self._kb.terminate()
+            except Exception:
+                pass
+            self._kb = None
 
     def signin(self):
         """Open real Chromium on Google's sign-in page. When it's closed, Ori copies the
@@ -111,12 +131,14 @@ class AppService(QObject):
                f"--user-data-dir={self.signin_profile}",
                "--password-store=basic",                 # cookies readable by Ori afterwards
                "--ozone-platform=wayland", "--enable-features=UseOzonePlatform",
-               "--no-first-run", "--noerrdialogs", "--touch-events=enabled"]
+               "--no-first-run", "--noerrdialogs", "--touch-events=enabled",
+               "--enable-wayland-ime", "--wayland-text-input-version=3"]
         logfile = open(STATE_DIR / "chromium.log", "w")
         self.proc = subprocess.Popen(cmd, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
         logfile.close()
         self.current = "signin"
         self._signing_in = True
+        self._keyboard(True)
         self.changed.emit("signin", "chromium", SIGNIN_URL)
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
         return "Sign in to Google, then press knob 1 when you're done."
@@ -134,6 +156,7 @@ class AppService(QObject):
                     pass
         was_open = bool(self.current)
         self.proc = None
+        self._keyboard(False)
         self._finish_signin()
         if self.current:
             self.current = ""
@@ -144,6 +167,7 @@ class AppService(QObject):
         proc.wait()
         if proc is self.proc:       # closed from inside the browser
             self.proc = None
+            self._keyboard(False)
             self.current = ""
             self.changed.emit("", "", "")
             self._finish_signin()
