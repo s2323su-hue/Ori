@@ -219,6 +219,8 @@ def main():
         if apps.current:
             if k == 2 and bridge._appMode == "builtin":
                 bridge.webKey.emit("Enter")       # select, like OK on a remote
+            elif k == 2:
+                apps.toggle_keyboard()            # Chromium: show/hide the on-screen keyboard
             return
         if bridge._ringing:
             alarms.snooze() if k in (1, 2) else alarms.dismiss()

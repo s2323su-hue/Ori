@@ -98,27 +98,48 @@ class AppService(QObject):
         self.proc = subprocess.Popen(cmd, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
         logfile.close()
         self.current = app
-        self._keyboard(True)
+        self._keyboard(True, visible=False)      # knob 2 shows it when you need to type
         self.changed.emit(app, "chromium", url)
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
         return f"Opening {APPS[app]['name']}."
 
-    def _keyboard(self, on):
-        """The Pi's on-screen keyboard (Squeekboard) for Chromium, which can't use Ori's."""
-        if on:
-            if self._kb is None and shutil.which("squeekboard"):
-                running = subprocess.run(["pgrep", "-x", "squeekboard"], capture_output=True).returncode == 0
-                if not running:
-                    self._kb = subprocess.Popen(["squeekboard"], stdout=subprocess.DEVNULL,
-                                                stderr=subprocess.DEVNULL, start_new_session=True)
-            elif not shutil.which("squeekboard"):
-                log.warning("squeekboard not installed; no on-screen keyboard in Chromium")
-        elif self._kb is not None:
-            try:
-                self._kb.terminate()
-            except Exception:
-                pass
+    def _keyboard(self, on, visible=True):
+        """On-screen keyboard for Chromium (Ori's own can't show over it).
+        Uses wvkbd, which simply appears at the bottom of the screen; falls back to
+        Squeekboard. Knob 2 shows/hides it while Chromium is open."""
+        if not on:
+            if self._kb is not None:
+                try:
+                    self._kb.terminate()
+                except Exception:
+                    pass
+                self._kb = None
+            return
+        if self._kb is not None and self._kb.poll() is None:
+            return
+        wv = shutil.which("wvkbd-mobintl") or shutil.which("wvkbd")
+        if wv:
+            args = [wv, "-L", str(int(self.cfg.get("keyboard_height", 300)))]
+            if not visible:
+                args.append("--hidden")
+            self._kb = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            self._kb_kind = "wvkbd"
+        elif shutil.which("squeekboard"):
+            if subprocess.run(["pgrep", "-x", "squeekboard"], capture_output=True).returncode != 0:
+                self._kb = subprocess.Popen(["squeekboard"], stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, start_new_session=True)
+                self._kb_kind = "squeekboard"
+        else:
+            log.warning("no on-screen keyboard installed (sudo apt install wvkbd)")
+
+    def toggle_keyboard(self):
+        if self._kb is None or self._kb.poll() is not None:
             self._kb = None
+            self._keyboard(True, visible=True)
+            return "Keyboard."
+        if getattr(self, "_kb_kind", "") == "wvkbd":
+            os.kill(self._kb.pid, signal.SIGRTMIN)      # wvkbd: show/hide
+        return ""
 
     def signin(self):
         """Open real Chromium on Google's sign-in page. When it's closed, Ori copies the
