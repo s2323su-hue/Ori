@@ -224,6 +224,9 @@ Item {
         Row {
             id: wordsRow
             x: r.offsetX
+            // never wider than its slot (long words, the bigger emphasis word)
+            transformOrigin: r.host.layout === "plain" || r.host.leftAligned ? Item.Left : Item.Center
+            scale: Math.min(1, r.width / Math.max(1, implicitWidth))
             // a proper word gap (measured at 100 px and scaled; never tighter than ~a quarter em)
             spacing: Math.max(r.host.space100 * r.k, r.size * 0.24)
             Repeater {

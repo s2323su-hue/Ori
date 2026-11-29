@@ -83,6 +83,8 @@ Item {
             anchors.verticalCenterOffset: line.rnd(-40, 40) * line.chaos
             x: line.align === "left" ? 90 : line.align === "right" ? parent.width - width - 90 : (parent.width - width) / 2
             spacing: -line.fontSize * 0.12
+            // a single very long word can be wider than the screen: shrink to fit
+            scale: Math.min(1, line.maxWidth / Math.max(1, width))
 
             Repeater {
                 model: line.rows

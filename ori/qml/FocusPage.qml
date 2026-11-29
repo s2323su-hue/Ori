@@ -1,9 +1,10 @@
 import QtQuick
-import QtQuick.Shapes
 import "."
 
-// Pomodoro: 25 min focus, 5 min break, a long break after every 4 focus rounds.
-// Tap the ring (or press knob 2) to start / pause. Turn knob 2 to change the
+// Pomodoro, as a growing tree: a seed sprouts when focus starts and grows into a
+// full tree in flower by the end of the round; each finished round adds a little
+// tree to today's forest. 25 min focus, 5 min break, a long break after every 4.
+// Tap the tree (or press knob 2) to start / pause. Turn knob 2 to change the
 // minutes while it's stopped. When a round ends Ori chimes and moves on; breaks
 // start by themselves, focus rounds wait for you.
 Item {
@@ -29,7 +30,11 @@ Item {
     function pause() { if (running) { leftMs = Math.max(0, endsAt - Date.now()); running = false; publish() } }
     function toggle() { running ? pause() : start() }
     function reset() { running = false; leftMs = minutes * 60000; publish() }
-    function setMode(m) { running = false; mode = m; minutes = lengths[m]; leftMs = minutes * 60000; publish() }
+    function setMode(m) {
+        running = false; mode = m; minutes = lengths[m]; leftMs = minutes * 60000
+        if (m === "focus") treeSeed = Math.floor(Math.random() * 100000) + 1   // a new tree each round
+        publish()
+    }
     function finish() {
         running = false
         ori.run("sound.chime", {})
@@ -83,62 +88,40 @@ Item {
         font.family: Theme.uiFont; font.pixelSize: 54; font.weight: Font.Black; color: Theme.ink
     }
 
-    // ---------------- the ring ----------------
+    // ---------------- the tree ----------------
+    property int treeSeed: 1
     Item {
-        id: ring
-        width: 470; height: 470
-        x: 120; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: 10
-        scale: ringTap.pressed ? 0.97 : 1
+        id: stageBox
+        x: 60; y: 110; width: 560; height: 600
+        scale: treeTap.pressed ? 0.98 : 1
         Behavior on scale { NumberAnimation { duration: 160 } }
-
-        Shape {
+        TreeView {
             anchors.fill: parent
-            layer.enabled: true; layer.samples: 8
-            ShapePath {
-                strokeColor: Theme.track; strokeWidth: 26; fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                PathAngleArc { centerX: 235; centerY: 235; radiusX: 210; radiusY: 210; startAngle: -90; sweepAngle: 360 }
-            }
-            ShapePath {
-                strokeColor: page.tint; strokeWidth: 26; fillColor: "transparent"; capStyle: ShapePath.RoundCap
-                PathAngleArc { centerX: 235; centerY: 235; radiusX: 210; radiusY: 210; startAngle: -90
-                               sweepAngle: Math.max(0.01, 360 * (1 - page.progress)) }
-            }
+            seed: page.treeSeed
+            // focus: grows with the round; break: the finished tree rests
+            progress: page.mode === "focus" ? page.progress : 1
+            swaying: page.running
         }
-        // breathing glow while running
-        Rectangle {
-            anchors.centerIn: parent
-            width: 330; height: 330; radius: 165
-            color: page.tint
-            opacity: 0.08
-            SequentialAnimation on scale {
-                running: page.running && page.visible; loops: Animation.Infinite
-                NumberAnimation { to: 1.08; duration: 2200; easing.type: Easing.InOutSine }
-                NumberAnimation { to: 0.94; duration: 2200; easing.type: Easing.InOutSine }
-            }
-        }
-        Column {
-            anchors.centerIn: parent
-            spacing: 2
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: page.fmt(page.leftMs)
-                font.family: Theme.clockFont; font.pixelSize: 118; font.weight: Font.Bold
-                color: Theme.ink
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: page.names[page.mode] + (page.running ? "" : " · paused")
-                font.family: Theme.serifFont; font.italic: true; font.pixelSize: 30
-                color: page.tint
-            }
-        }
-        MouseArea { id: ringTap; anchors.fill: parent; onClicked: page.toggle() }
+        MouseArea { id: treeTap; anchors.fill: parent; onClicked: page.toggle() }
     }
 
     // ---------------- controls ----------------
     Column {
-        x: 700; anchors.verticalCenter: ring.verticalCenter
+        x: 690; anchors.verticalCenter: stageBox.verticalCenter
         spacing: 22
+        Column {
+            spacing: 0
+            Text {
+                text: page.fmt(page.leftMs)
+                font.family: Theme.clockFont; font.pixelSize: 112; font.weight: Font.Bold
+                color: Theme.ink
+            }
+            Text {
+                text: page.names[page.mode] + (page.running ? "" : page.leftMs < page.totalMs ? " · paused" : "")
+                font.family: Theme.serifFont; font.italic: true; font.pixelSize: 30
+                color: page.tint
+            }
+        }
         Row {
             spacing: 12
             Repeater {
@@ -157,23 +140,31 @@ Item {
                    width: 220; height: 84; fontSize: 26; iconSize: 28; on: true; onClicked: page.toggle() }
             Pill { text: "Reset"; height: 84; fontSize: 22; onClicked: page.reset() }
         }
-        // rounds in this cycle
-        Row {
-            spacing: 14
-            Repeater {
-                model: 4
-                Rectangle {
-                    required property int index
-                    width: 22; height: 22; radius: 11
-                    color: index < page.inCycle ? page.tint : Theme.track
-                    Behavior on color { ColorAnimation { duration: 300 } }
-                }
-            }
+        // today's forest: one little tree per finished focus round
+        Column {
+            spacing: 6
             Text {
-                text: page.done === 1 ? "1 round today" : page.done + " rounds today"
-                font.family: Theme.uiFont; font.pixelSize: 20; color: Theme.muted
-                anchors.verticalCenter: parent.verticalCenter
-                leftPadding: 10
+                text: page.done === 0 ? "Grow your first tree today" : page.done === 1 ? "Today's forest · 1 tree" : "Today's forest · " + page.done + " trees"
+                font.family: Theme.uiFont; font.pixelSize: 18; font.weight: Font.Bold; color: Theme.muted
+            }
+            Row {
+                spacing: -6
+                Repeater {
+                    model: Math.min(page.done, 10)
+                    TreeView {
+                        required property int index
+                        width: 52; height: 62
+                        seed: index + 1
+                        progress: 1
+                        showGround: false
+                    }
+                }
+                Text {
+                    visible: page.done > 10
+                    text: "+" + (page.done - 10)
+                    font.family: Theme.uiFont; font.pixelSize: 18; color: Theme.muted
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
         Text {

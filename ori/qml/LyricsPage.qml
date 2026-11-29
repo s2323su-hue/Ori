@@ -199,7 +199,7 @@ Item {
         id: styleBadge
         anchors.horizontalCenter: parent.horizontalCenter
         y: shown ? 28 : 8
-        width: badgeText.implicitWidth + 60; height: 58
+        width: badgeRow.implicitWidth + 48; height: 58
         property bool shown: false
         opacity: shown ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 220 } }
@@ -208,6 +208,7 @@ Item {
         Timer { id: badgeTimer; interval: 1600; onTriggered: styleBadge.shown = false }
         Glass { anchors.fill: parent; radius: height / 2 }
         Row {
+            id: badgeRow
             anchors.centerIn: parent
             spacing: 10
             Repeater {
