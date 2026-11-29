@@ -354,15 +354,16 @@ def main():
         bridge.set("lyricsStyle", name)
         return ""
     r("ui.lyrics_style", lyrics_style)
-    backdrops = ["plain", "cassette", "mic", "cover"]
-    names = {"plain": "Plain", "cassette": "Cassette", "mic": "Mic", "cover": "Album art"}
+    names = {"plain": "Plain", "cassette": "Cassette", "mic": "Mic", "cover": "Album art", "mine": "My photos"}
 
     def lyrics_backdrop(name="next"):
+        photos = bridge.scan_backdrops()
+        backdrops = ["plain"] + [k for k in ("cassette", "mic") if photos[k]] + ["cover"] + (["mine"] if photos["mine"] else [])
         if name == "next":
             cur = bridge._lyricsBackdrop
             name = backdrops[(backdrops.index(cur) + 1) % len(backdrops)] if cur in backdrops else "plain"
         if name not in backdrops:
-            return f"I don't know a {name} background."
+            return f"No {name} photos yet. Run ori/tools/fetch_backdrops.sh on the Pi."
         bridge.set("lyricsBackdrop", name)
         bridge.toast.emit("Background: " + names[name])
         return ""

@@ -97,6 +97,8 @@ class Bridge(QObject):
     lyricsStyle = _prop(str, "_lyricsStyle", lyricsStyleChanged)
     lyricsBackdropChanged = Signal()
     lyricsBackdrop = _prop(str, "_lyricsBackdrop", lyricsBackdropChanged)
+    backdropPhotosChanged = Signal()
+    backdropPhotos = _prop("QVariantMap", "_backdropPhotos", backdropPhotosChanged)
     lyricsArtworkChanged = Signal()
     lyricsArtwork = _prop(bool, "_lyricsArtwork", lyricsArtworkChanged)
     lyricsTuningChanged = Signal()
@@ -165,6 +167,8 @@ class Bridge(QObject):
         self._lyricsStyle = cfg.get("lyrics", {}).get("style", "stage")
         self._lyricsArtwork = bool(cfg.get("lyrics", {}).get("artwork", False))
         self._lyricsBackdrop = cfg.get("lyrics", {}).get("backdrop", "plain")
+        self._backdropPhotos = {}
+        self.scan_backdrops()
         self._restore_ui_state()
         self._clockWeight = float(d.get("clock_weight", 8))
         self._clockSize = float(d.get("clock_size", 480))
@@ -192,6 +196,21 @@ class Bridge(QObject):
             getattr(self, name + "Changed").emit()
             if name in self.REMEMBER:
                 self._save_ui_state()
+
+    def scan_backdrops(self):
+        """Photos in ~/.local/share/ori/backdrops: cassette-*, mic-*, and your own."""
+        from pathlib import Path
+        from .core.config import DATA_DIR
+        folder = DATA_DIR / "backdrops"
+        found = {"cassette": [], "mic": [], "mine": []}
+        if folder.exists():
+            for f in sorted(folder.iterdir()):
+                if f.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+                    continue
+                kind = "cassette" if f.name.startswith("cassette") else "mic" if f.name.startswith("mic") else "mine"
+                found[kind].append(Path(f).as_uri())
+        self.set("backdropPhotos", found)
+        return found
 
     def _state_file(self):
         from .core.config import STATE_DIR

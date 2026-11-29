@@ -25,6 +25,29 @@ Item {
     readonly property bool leftAligned: Math.random() < 0.4
     readonly property real fillScale: 0.9 + Math.random() * 0.1
 
+    // ---- Playful's motion: each line rolls its own entrance, exit, drift and one
+    //      emphasised word that wiggles ----
+    property real chaos: 1.0
+    function rnd(a, b) { return a + Math.random() * (b - a) }
+    function pick(list) { return list[Math.floor(Math.random() * list.length)] }
+    readonly property string entrance: pick(["scatter", "drop", "rise", "spin", "zoom", "slide", "pop"])
+    readonly property string exitStyle: pick(["fly", "fall", "shrink", "blow", "sideways"])
+    readonly property bool reversed: Math.random() < 0.3
+    readonly property real speed: rnd(0.85, 1.15)
+    readonly property int emphasis: {
+        if (words.length < 2 || Math.random() > 0.6) return -1
+        var best = 0
+        for (var i = 0; i < words.length; i++) if (words[i].length > words[best].length) best = i
+        return Math.random() < 0.65 ? best : Math.floor(Math.random() * words.length)
+    }
+    readonly property color emphasisColor: pick(Theme.lyricAccents)
+    // running word number across rows, so words come in one after another
+    function wordSeq(rowIndex, wordIndex) {
+        var n = 0
+        for (var i = 0; i < rowIndex && i < rows.length; i++) n += rows[i].split(" ").length
+        return n + wordIndex
+    }
+
     readonly property color fill: collage && accentFill ? Theme.lyricAccents[accentIdx % Theme.lyricAccents.length]
                                  : outlined ? "#ffffff" : Theme.ink
     readonly property color edge: Theme.red ? "#3a0805" : "#121216"
@@ -79,6 +102,7 @@ Item {
         id: topBlock
         width: line.blockW
         spacing: 6
+        transform: Translate { id: drift }
         rotation: line.collage ? line.tilt : 0
         scale: line.collage ? Math.max(0.72, 1 - line.age * 0.06) : 1
         Behavior on scale { NumberAnimation { duration: 700; easing.type: Easing.OutCubic } }
@@ -105,7 +129,7 @@ Item {
         Repeater {
             model: line.layout === "split" ? line.rows.slice(Math.ceil(line.rows.length / 2)) : []
             delegate: PosterRow { required property string modelData; required property int index
-                                  host: line; row: modelData; order: index + 2 }
+                                  host: line; row: modelData; order: index + Math.ceil(line.rows.length / 2) }
         }
     }
 
@@ -138,6 +162,14 @@ Item {
         NumberAnimation on opacity { to: 0.75; duration: 900; running: ring.visible }
     }
 
+    // the whole line drifts a little while it's up
+    Component.onCompleted: driftAnim.start()
+    ParallelAnimation {
+        id: driftAnim
+        NumberAnimation { target: drift; property: "x"; to: line.rnd(-26, 26) * line.chaos; duration: 5200; easing.type: Easing.InOutSine }
+        NumberAnimation { target: drift; property: "y"; to: line.rnd(-18, 18) * line.chaos; duration: 5200; easing.type: Easing.InOutSine }
+    }
+
     // collage: older pieces fade back
     opacity: collage ? (age === 0 ? 1 : Math.max(0.16, 0.72 - age * 0.13)) : 1
     Behavior on opacity { NumberAnimation { duration: 700 } }
@@ -152,86 +184,155 @@ Item {
         gone.start()
     }
     NumberAnimation { id: ringOut; target: ring; property: "opacity"; to: 0; duration: 300 }
-    Timer { id: gone; interval: 400; onTriggered: line.destroy() }
+    Timer { id: gone; interval: 900; onTriggered: line.destroy() }
 
     // ================= one row of the poster =================
+    // A row is sized to fill the block width; each word in it is its own outlined
+    // piece that springs in (and flies out) on its own, like Playful.
     component PosterRow: Item {
         id: r
         property var host: null        // the PosterLine (inline components can't see its id)
         property string row: ""
         property int order: 0
+        readonly property var ws: row.split(" ")
         readonly property real size: r.host.layout === "plain" ? r.host.plainSize : r.host.sizeFor(row) * r.host.fillScale
         readonly property real stroke: Math.max(3, size * 0.045)
-        width: r.host.layout === "plain" ? Math.min(r.host.blockW, glyphs.implicitWidth + stroke * 2) : r.host.blockW
-        // Exact height of the letters themselves (capitals have no descenders), plus a
-        // little air, so rows stack tightly and nothing is cut off.
-        FontMetrics { id: rfm; font: glyphs.font }
+        FontMetrics { id: rfm; font.family: Theme.posterFont; font.pixelSize: r.size; font.letterSpacing: r.host.layout === "plain" ? 0 : r.size * 0.01 }
         readonly property rect tight: rfm.tightBoundingRect(row.length ? row : "A")
-        readonly property real glyphTop: rfm.ascent + tight.y        // from the Text's top edge to the top of the letters
+        readonly property real glyphTop: rfm.ascent + tight.y
+        width: r.host.layout === "plain" ? Math.min(r.host.blockW, wordsRow.implicitWidth) : r.host.blockW
         height: tight.height + size * (r.host.layout === "plain" ? 0.16 : 0.08)
-        opacity: 0
-        transform: Translate { id: shift; y: 34 }
+        readonly property real offsetX: r.host.layout === "plain" || r.host.leftAligned ? 0 : Math.max(0, (width - wordsRow.implicitWidth) / 2)
 
-        // Drawn into a layer with room on every side for the outline and shadow.
-        Item {
-            id: art
-            readonly property real pad: r.stroke * 3 + 4
-            x: -pad; y: -pad
-            width: r.width + pad * 2; height: r.height + pad * 2
-            layer.enabled: true
-            layer.smooth: true
-            // soft drop shadow
-            Text {
-                visible: r.host.outlined
-                x: art.pad + r.offsetX + r.stroke * 1.6; y: art.pad - r.glyphTop + r.stroke * 1.6
-                text: r.row; font: glyphs.font; color: Qt.rgba(0, 0, 0, 0.35)
-            }
-            // thick outline: the word stamped in a ring of dark copies
+        Row {
+            id: wordsRow
+            x: r.offsetX
+            spacing: rfm.advanceWidth(" ")
             Repeater {
-                model: r.host.outlined ? 12 : 0
-                Text {
+                model: r.ws
+                delegate: Item {
+                    id: w
+                    required property string modelData
                     required property int index
-                    readonly property real a: index * Math.PI * 2 / 12
-                    x: art.pad + r.offsetX + Math.cos(a) * r.stroke
-                    y: art.pad - r.glyphTop + Math.sin(a) * r.stroke
-                    text: r.row; font: glyphs.font; color: r.host.edge
+                    readonly property int seq: r.host.wordSeq(r.order, index)
+                    readonly property bool em: seq === r.host.emphasis
+                    readonly property real pad: r.stroke * 3 + 4
+                    width: fillText.implicitWidth; height: r.height
+                    opacity: 0
+                    transform: [
+                        Translate { id: t },
+                        Rotation { id: rot; origin.x: w.width / 2; origin.y: w.height / 2 },
+                        Scale { id: sc; origin.x: w.width / 2; origin.y: w.height / 2 }
+                    ]
+                    // the outlined word, drawn once into a padded layer
+                    Item {
+                        x: -w.pad; y: -w.pad
+                        width: w.width + w.pad * 2; height: w.height + w.pad * 2
+                        layer.enabled: true; layer.smooth: true
+                        Text {
+                            visible: r.host.outlined
+                            x: w.pad + r.stroke * 1.6; y: w.pad - r.glyphTop + r.stroke * 1.6
+                            text: w.modelData; font: rfm.font; color: Qt.rgba(0, 0, 0, 0.35)
+                        }
+                        Repeater {
+                            model: r.host.outlined ? 12 : 0
+                            Text {
+                                required property int index
+                                readonly property real a: index * Math.PI * 2 / 12
+                                x: w.pad + Math.cos(a) * r.stroke; y: w.pad - r.glyphTop + Math.sin(a) * r.stroke
+                                text: w.modelData; font: rfm.font; color: r.host.edge
+                            }
+                        }
+                        Text {
+                            id: fillText
+                            x: w.pad; y: w.pad - r.glyphTop
+                            text: w.modelData; font: rfm.font
+                            color: w.em ? r.host.emphasisColor : r.host.fill
+                        }
+                    }
+
+                    // ---- entrance: one of Playful's styles, word after word ----
+                    function startPose() {
+                        var c = r.host.chaos, R = r.host.rnd
+                        switch (r.host.entrance) {
+                        case "scatter": return { x: R(-240, 240) * c, y: R(-180, 180) * c, r: R(-45, 45) * c, s: R(0.3, 0.7), e: Easing.OutBack, d: 700 }
+                        case "drop":    return { x: R(-16, 16), y: -R(240, 380), r: R(-12, 12) * c, s: 1, e: Easing.OutBounce, d: 880 }
+                        case "rise":    return { x: 0, y: R(130, 220), r: 0, s: 0.9, e: Easing.OutCubic, d: 620 }
+                        case "spin":    return { x: 0, y: 0, r: (Math.random() < 0.5 ? -1 : 1) * R(120, 200) * c, s: 0.2, e: Easing.OutBack, d: 780 }
+                        case "zoom":    return { x: 0, y: 0, r: 0, s: R(2.0, 2.8), e: Easing.OutExpo, d: 620 }
+                        case "slide":   return { x: (r.host.leftAligned ? -1 : 1) * R(340, 500), y: 0, r: 0, s: 1, e: Easing.OutQuint, d: 680 }
+                        default:        return { x: 0, y: 0, r: R(-12, 12) * c, s: 0.0, e: Easing.OutElastic, d: 980 }   // pop
+                        }
+                    }
+                    Component.onCompleted: {
+                        var p = startPose()
+                        t.x = p.x; t.y = p.y; rot.angle = p.r; sc.xScale = p.s; sc.yScale = p.s
+                        var n = r.host.words.length
+                        var order = r.host.reversed ? n - 1 - seq : seq
+                        enter.easingType = p.e
+                        enter.dur = p.d * r.host.speed
+                        enter.delay = (r.host.collage ? 0 : 200) + order * r.host.rnd(55, 105) * r.host.speed
+                        enter.start()
+                    }
+                    SequentialAnimation {
+                        id: enter
+                        property int easingType: Easing.OutBack
+                        property real dur: 700
+                        property real delay: 0
+                        PauseAnimation { duration: enter.delay }
+                        ParallelAnimation {
+                            NumberAnimation { target: w; property: "opacity"; to: 1; duration: enter.dur * 0.45; easing.type: Easing.OutCubic }
+                            NumberAnimation { target: t; property: "x"; to: 0; duration: enter.dur; easing.type: enter.easingType }
+                            NumberAnimation { target: t; property: "y"; to: 0; duration: enter.dur; easing.type: enter.easingType }
+                            NumberAnimation { target: rot; property: "angle"; to: 0; duration: enter.dur; easing.type: enter.easingType }
+                            NumberAnimation { target: sc; property: "xScale"; to: 1; duration: enter.dur; easing.type: enter.easingType }
+                            NumberAnimation { target: sc; property: "yScale"; to: 1; duration: enter.dur; easing.type: enter.easingType }
+                        }
+                        ScriptAction { script: { if (w.em) wiggle.start() } }
+                    }
+                    // the emphasised word keeps wiggling
+                    SequentialAnimation {
+                        id: wiggle
+                        loops: Animation.Infinite
+                        NumberAnimation { target: rot; property: "angle"; to: 4 * r.host.chaos; duration: 260; easing.type: Easing.InOutSine }
+                        NumberAnimation { target: rot; property: "angle"; to: -4 * r.host.chaos; duration: 520; easing.type: Easing.InOutSine }
+                        NumberAnimation { target: rot; property: "angle"; to: 0; duration: 260; easing.type: Easing.InOutSine }
+                        PauseAnimation { duration: 900 }
+                    }
+
+                    // ---- exit: one of Playful's styles ----
+                    Connections {
+                        target: r.host
+                        function onExitAll() {
+                            enter.stop(); wiggle.stop()
+                            var c = r.host.chaos, R = r.host.rnd, e
+                            switch (r.host.exitStyle) {
+                            case "fly":    e = { x: R(-50, 50), y: -R(260, 420), r: R(-20, 20) * c, s: 0.9 }; break
+                            case "fall":   e = { x: R(-40, 40), y: R(380, 560), r: R(-35, 35) * c, s: 1 }; break
+                            case "shrink": e = { x: 0, y: 0, r: 0, s: 0.4 }; break
+                            case "blow":   e = { x: R(480, 860) * (Math.random() < 0.5 ? -1 : 1), y: R(-180, 180), r: R(-90, 90) * c, s: 0.6 }; break
+                            default:       e = { x: (Math.random() < 0.5 ? -1 : 1) * R(560, 760), y: 0, r: 0, s: 1 }
+                            }
+                            exitAnim.ex = e.x; exitAnim.ey = e.y; exitAnim.er = e.r; exitAnim.es = e.s
+                            exitAnim.delay = w.seq * R(15, 40)
+                            exitAnim.start()
+                        }
+                    }
+                    SequentialAnimation {
+                        id: exitAnim
+                        property real ex: 0; property real ey: 0; property real er: 0; property real es: 1; property real delay: 0
+                        PauseAnimation { duration: exitAnim.delay }
+                        ParallelAnimation {
+                            NumberAnimation { target: w; property: "opacity"; to: 0; duration: 420; easing.type: Easing.InCubic }
+                            NumberAnimation { target: t; property: "x"; to: exitAnim.ex; duration: 480; easing.type: Easing.InCubic }
+                            NumberAnimation { target: t; property: "y"; to: exitAnim.ey; duration: 480; easing.type: Easing.InCubic }
+                            NumberAnimation { target: rot; property: "angle"; to: exitAnim.er; duration: 480; easing.type: Easing.InCubic }
+                            NumberAnimation { target: sc; property: "xScale"; to: exitAnim.es; duration: 480; easing.type: Easing.InCubic }
+                            NumberAnimation { target: sc; property: "yScale"; to: exitAnim.es; duration: 480; easing.type: Easing.InCubic }
+                        }
+                    }
                 }
             }
-            Text {
-                id: glyphs
-                x: art.pad + r.offsetX
-                y: art.pad - r.glyphTop
-                text: r.row
-                font.family: Theme.posterFont
-                font.pixelSize: r.size
-                font.letterSpacing: r.host.layout === "plain" ? 0 : r.size * 0.01
-                color: r.host.fill
-            }
-        }
-        // centre rows that don't quite fill the width
-        readonly property real offsetX: r.host.layout === "plain" || r.host.leftAligned ? 0 : Math.max(0, (width - glyphs.implicitWidth) / 2)
-
-        Component.onCompleted: enter.start()
-        SequentialAnimation {
-            id: enter
-            // wait for the previous line to clear (Stage), then rows follow one another
-            PauseAnimation { duration: (r.host.collage ? 0 : 240) + r.order * 110 }
-            ParallelAnimation {
-                NumberAnimation { target: r; property: "opacity"; to: 1; duration: 320; easing.type: Easing.OutCubic }
-                NumberAnimation { target: shift; property: "y"; to: 0; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-            }
-        }
-        Connections {
-            target: r.host
-            function onExitAll() {
-                enter.stop()
-                outAnim.start()
-            }
-        }
-        ParallelAnimation {
-            id: outAnim
-            NumberAnimation { target: r; property: "opacity"; to: 0; duration: 170; easing.type: Easing.InQuad }
-            NumberAnimation { target: shift; property: "y"; to: -40; duration: 200; easing.type: Easing.InQuad }
         }
     }
 }

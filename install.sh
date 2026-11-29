@@ -29,6 +29,7 @@ fi
 
 say "3/5  Fonts (Fredoka, Nunito, Inter, Instrument Serif)"
 bash "$ORI/ori/tools/fetch_fonts.sh"
+bash "$ORI/ori/tools/fetch_backdrops.sh" || true
 
 say "4/5  Services"
 mkdir -p "$UNITS" "$BIN" "$HOME/.config/ori"

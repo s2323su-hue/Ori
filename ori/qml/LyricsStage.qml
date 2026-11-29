@@ -40,7 +40,7 @@ Item {
         var l = pickLayout()
         if (l === layout && Math.random() < 0.5) l = pickLayout()    // fewer repeats
         layout = l
-        current = lineComponent.createObject(lines, { text: text, layout: l })
+        current = lineComponent.createObject(lines, { text: text, layout: l, chaos: page.chaos || 1 })
         // camera: a hard cut every few lines, otherwise a new slow move
         linesSinceCut++
         if (linesSinceCut >= 3 + Math.floor(Math.random() * 3)) { linesSinceCut = 0; shot(true) }
@@ -69,18 +69,27 @@ Item {
             px: (cell % 3) * cw + (Math.random() - 0.35) * cw * 0.6,
             py: Math.floor(cell / 3) * ch + (Math.random() - 0.35) * ch * 0.5,
             pieceW: w, tilt: (Math.random() * 18 - 9) * (page.chaos || 1),
-            accentFill: Math.random() < 0.3, accentIdx: index
+            accentFill: Math.random() < 0.3, accentIdx: index, chaos: page.chaos || 1
         }))
         pieces = keep
         if (++linesSinceCut >= 4) { linesSinceCut = 0; shot(true) } else shot(false)
     }
 
     // ---------------- the backdrop behind the words ----------------
-    // plain = clean paper; cassette / mic = drawn still lifes; cover = the album art.
+    // plain = clean paper; cassette / mic / mine = real photos; cover = the album art.
     readonly property string backdrop: ori.lyricsBackdrop || "plain"
+    readonly property var photos: (ori.backdropPhotos || {})[backdrop] || []
     readonly property bool isCover: backdrop === "cover" && art.status === Image.Ready
-    readonly property bool isScene: backdrop === "cassette" || backdrop === "mic"
-    onBackdropChanged: shot(true)
+    readonly property bool isScene: photos.length > 0 && backdrop !== "cover"
+    property string photo: ""
+    function pickPhoto() {
+        if (!photos.length) { photo = ""; return }
+        var p = photos[Math.floor(Math.random() * photos.length)]
+        if (photos.length > 1 && p === photo) p = photos[(photos.indexOf(p) + 1) % photos.length]
+        photo = p
+    }
+    onBackdropChanged: { pickPhoto(); shot(true) }
+    onPhotosChanged: pickPhoto()
 
     Rectangle {
         anchors.fill: parent
@@ -112,7 +121,7 @@ Item {
         Image {
             id: scene
             anchors.fill: parent
-            source: stage.isScene ? "backdrops/" + stage.backdrop + ".svg" : ""
+            source: stage.isScene ? stage.photo : ""
             fillMode: Image.PreserveAspectCrop
             sourceSize: Qt.size(1600, 1000)
             asynchronous: true
@@ -122,15 +131,17 @@ Item {
             anchors.fill: parent
             source: scene
             visible: stage.isScene && scene.status === Image.Ready
-            brightness: Theme.dark ? -0.5 : 0       // dimmer in dark mode
-            saturation: Theme.red ? -1 : 0
+            // a muted, filmic grade like the MorningBlues screens; dimmer in dark mode
+            saturation: Theme.red ? -1 : -0.55
+            contrast: 0.12
+            brightness: Theme.dark ? -0.42 : 0.04
         }
     }
     // Veil so the words always read over album art; heavier for the plain-ink layout.
     Rectangle {
         anchors.fill: parent
         color: stage.layout === "plain" ? (Theme.dark ? "#000000" : "#f4f3ef") : "#000000"
-        opacity: !stage.isCover ? (stage.isScene && stage.layout === "plain" ? 0.35 : 0)
+        opacity: !stage.isCover ? (stage.isScene ? (stage.layout === "plain" ? 0.55 : 0.12) : 0)
                  : stage.layout === "plain" ? 0.72 : (Theme.dark ? 0.32 : 0.18)
         Behavior on opacity { NumberAnimation { duration: 600 } }
         Behavior on color { ColorAnimation { duration: 600 } }
@@ -152,13 +163,14 @@ Item {
     // Camera moves: a new framing (zoom + position) eased in over several seconds.
     function shot(cut) {
         if (backdrop === "plain") { move.stop(); camera.scale = 1; camera.x = 0; camera.y = 0; return }
-        var s = isScene ? 1.03 + Math.random() * 0.12 : 1.08 + Math.random() * 0.32
+        var s = isScene ? 1.05 + Math.random() * 0.2 : 1.08 + Math.random() * 0.32
         var maxX = (s - 1) * width / 2, maxY = (s - 1) * height / 2
         var tx = (Math.random() * 2 - 1) * maxX, ty = (Math.random() * 2 - 1) * maxY
         move.stop()
         if (cut) {
+            if (isScene) pickPhoto()
             camera.scale = s + 0.06; camera.x = tx; camera.y = ty
-            if (isCover) flash.restart()
+            if (!isScene || Math.random() < 0.5) flash.restart()
             moveScale.to = s; moveX.to = tx * 0.7; moveY.to = ty * 0.7
         } else {
             moveScale.to = s; moveX.to = tx; moveY.to = ty
