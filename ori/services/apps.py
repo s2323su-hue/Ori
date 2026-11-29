@@ -31,8 +31,13 @@ APPS = {
 WIDEVINE_PATHS = ["/opt/WidevineCdm", "/usr/lib/chromium/WidevineCdm", "/usr/lib/chromium-browser/WidevineCdm"]
 
 
+SIGNIN_URL = ("https://accounts.google.com/ServiceLogin?service=youtube&passive=true"
+              "&continue=https%3A%2F%2Fm.youtube.com%2F")
+
+
 class AppService(QObject):
     changed = Signal(str, str, str)   # app id ("" when closed), mode ("builtin" | "chromium"), url
+    signin_done = Signal(str)         # Chromium profile folder to copy the sign-in from
 
     def __init__(self, cfg, builtin_ok=True):
         super().__init__()
@@ -43,6 +48,8 @@ class AppService(QObject):
         self.browser = shutil.which("chromium") or shutil.which("chromium-browser")
         self.profile = DATA_DIR / "browser"      # keeps you signed in between launches
         self.profile.mkdir(parents=True, exist_ok=True)
+        self.signin_profile = DATA_DIR / "signin-browser"
+        self._signing_in = False
 
     def status(self):
         drm = any(Path(p).exists() for p in WIDEVINE_PATHS)
@@ -90,6 +97,27 @@ class AppService(QObject):
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
         return f"Opening {APPS[app]['name']}."
 
+    def signin(self):
+        """Open real Chromium on Google's sign-in page. When it's closed, Ori copies the
+        sign-in into its own YouTube (Google blocks signing in inside Ori directly)."""
+        if not self.browser:
+            return "Chromium isn't installed. Run: sudo apt install chromium"
+        self.close()
+        self.signin_profile.mkdir(parents=True, exist_ok=True)
+        cmd = [self.browser, f"--app={SIGNIN_URL}", "--start-fullscreen",
+               f"--user-data-dir={self.signin_profile}",
+               "--password-store=basic",                 # cookies readable by Ori afterwards
+               "--ozone-platform=wayland", "--enable-features=UseOzonePlatform",
+               "--no-first-run", "--noerrdialogs", "--touch-events=enabled"]
+        logfile = open(STATE_DIR / "chromium.log", "w")
+        self.proc = subprocess.Popen(cmd, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
+        logfile.close()
+        self.current = "signin"
+        self._signing_in = True
+        self.changed.emit("signin", "chromium", SIGNIN_URL)
+        threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
+        return "Sign in to Google, then press knob 1 when you're done."
+
     def close(self):
         p = self.proc
         if p and p.poll() is None:
@@ -103,6 +131,7 @@ class AppService(QObject):
                     pass
         was_open = bool(self.current)
         self.proc = None
+        self._finish_signin()
         if self.current:
             self.current = ""
             self.changed.emit("", "", "")
@@ -114,3 +143,9 @@ class AppService(QObject):
             self.proc = None
             self.current = ""
             self.changed.emit("", "", "")
+            self._finish_signin()
+
+    def _finish_signin(self):
+        if self._signing_in:
+            self._signing_in = False
+            self.signin_done.emit(str(self.signin_profile))

@@ -90,6 +90,24 @@ Item {
         }
     }
 
+    // Google won't let anyone sign in inside Ori, so this opens real Chromium to sign
+    // in; when you close it (knob 1), Ori copies the sign-in into its YouTube.
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 610
+        spacing: 16
+        visible: webEngineAvailable && pyProfile !== null
+        Pill {
+            text: "Sign in to YouTube"; icon: "plus"; height: 60; fontSize: 20
+            onClicked: { var r = ori.run("app.signin", {}); if (r.say) ori.run("ui.toast", { text: r.say }) }
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Opens Google's sign-in · press knob 1 when done"
+            font.family: Theme.uiFont; font.pixelSize: 18; color: Theme.muted
+        }
+    }
+
     // While an app is open Ori sits underneath; show what's running in case it's visible.
     Text {
         anchors.horizontalCenter: parent.horizontalCenter

@@ -305,8 +305,18 @@ class Bridge(QObject):
             return False
         return True
 
+    def _wtype(self, *args):
+        """Type into whatever window is in front (Chromium), via the wtype tool."""
+        import shutil, subprocess
+        if not shutil.which("wtype"):
+            return False
+        subprocess.run(["wtype", *args], timeout=10, check=False)
+        return True
+
     @Slot(str)
     def type_text(self, text):
+        if self._appMode == "chromium" and self._wtype("--", text):
+            return
         for ch in text:
             if ch == " ":
                 self._send(Qt.Key_Space, " ")
@@ -318,6 +328,8 @@ class Bridge(QObject):
 
     @Slot(str)
     def press_key(self, name):
+        if self._appMode == "chromium" and self._wtype("-k", {"Enter": "Return", "Backspace": "BackSpace"}.get(name, name)):
+            return
         key = self._KEYS.get(name)
         if key is not None:
             self._send(key, {"Enter": "\r", "Tab": "\t", "Space": " ", "Backspace": "\b"}.get(name, ""))

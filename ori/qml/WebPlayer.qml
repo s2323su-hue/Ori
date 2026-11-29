@@ -31,7 +31,7 @@ Item {
         active: player.open
         sourceComponent: WebEngineView {
             id: view
-            profile: watchProfile
+            profile: pyProfile ? pyProfile : watchProfile
             url: ori.appUrl
             backgroundColor: "#000000"
             settings.playbackRequiresUserGesture: false

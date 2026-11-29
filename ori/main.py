@@ -70,6 +70,23 @@ def main():
         log.warning("clock font %s not installed (run tools/fetch_fonts.sh); using Nunito", wanted)
         cfg["display"]["clock_font"] = "Nunito"
 
+    # Built-in browser profile, made here (not in QML) so Ori can put a sign-in into it.
+    web_profile = None
+    if web_ok:
+        try:
+            from PySide6.QtWebEngineQuick import QQuickWebEngineProfile
+            web_profile = QQuickWebEngineProfile(app)
+            web_profile.setStorageName("ori-watch")
+            try:
+                web_profile.setOffTheRecord(False)
+            except AttributeError:
+                pass
+            web_profile.setPersistentCookiesPolicy(QQuickWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+            web_profile.setHttpCacheType(QQuickWebEngineProfile.HttpCacheType.DiskHttpCache)
+        except Exception as exc:
+            log.warning("couldn't make the web profile in Python (%s); sign-in copy won't be available", exc)
+            web_profile = None
+
     net = NetworkMonitor()
     net.start()
     commands = Dispatcher()
@@ -142,6 +159,28 @@ def main():
         if name:
             spotify.pause()
     apps.changed.connect(on_app)
+    if web_profile is not None:
+        bridge.webAgentChanged.connect(lambda: web_profile.setHttpUserAgent(bridge._webAgent))
+        web_profile.setHttpUserAgent(bridge._webAgent)
+
+    def on_signin_done(folder):
+        from .services import cookie_import
+        if web_profile is None:
+            bridge.toast.emit("This Qt can't take the sign-in; use YouTube TV")
+            return
+        try:
+            cookies = cookie_import.read_cookies(folder)
+            n = cookie_import.push_to_profile(web_profile, cookies)
+            log.info("copied %d Google/YouTube cookies into Ori's browser", n)
+            if any(c["name"] in ("SID", "__Secure-3PSID", "SAPISID") for c in cookies):
+                bridge.toast.emit("Signed in. Opening YouTube…")
+                QTimer.singleShot(800, lambda: apps.open("youtube"))
+            else:
+                bridge.toast.emit("No Google sign-in found. Did you finish signing in?")
+        except Exception as exc:
+            log.exception("sign-in copy failed")
+            bridge.toast.emit("Couldn't copy the sign-in: " + str(exc)[:60])
+    apps.signin_done.connect(on_signin_done)
     bridge.set("appsStatus", {**apps.status(), "touchpad": bool(cfg["apps"].get("youtube_touchpad", False)),
                               "swipe_px": int(cfg["apps"].get("swipe_px", 70)),
                               "max_width": int(cfg["apps"].get("max_width", 1280)),
@@ -244,6 +283,7 @@ def main():
 
     r("app.open", lambda name: apps.open(name))
     r("app.close", apps.close)
+    r("app.signin", apps.signin)
     r("web.type", lambda text: bridge.call_in_ui(lambda: bridge.type_text(text)) or "")
     r("web.key", lambda name: bridge.call_in_ui(lambda: bridge.press_key(name)) or "")
     r("weather.now", weather.describe)
@@ -308,6 +348,7 @@ def main():
     engine.warnings.connect(lambda ws: [log.warning("QML: %s", w.toString()) for w in ws])
     engine.rootContext().setContextProperty("ori", bridge)
     engine.rootContext().setContextProperty("webEngineAvailable", web_ok)
+    engine.rootContext().setContextProperty("pyProfile", web_profile)
     engine.addImportPath(str(HERE / "qml"))
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():
