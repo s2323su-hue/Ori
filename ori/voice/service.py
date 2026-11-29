@@ -635,45 +635,104 @@ class Voice:
             self.history.clear()
         self.last_chat = time.monotonic()
         self.history.append({"role": "user", "content": text})
-        # Same shape as the old assistant used: the Hailo-10H server (hailo-ollama)
-        # rejects extra fields like keep_alive with a 500 error.
-        payload = {
-            "model": self.cfg["ollama_model"],
-            "messages": [{"role": "system", "content": (ROUTER_PROMPT if self.cfg.get("ai_actions", True) else SYSTEM_PROMPT)
-                          + (f'\nWhen chatting, sometimes call the user "{self.cfg["call_me"]}".' if self.cfg.get("call_me") else "")},
-                         *self.history],
-            "stream": False,
-            "options": {"temperature": 0.4, "num_predict": int(self.cfg.get("ai_max_words", 45) * 1.4)},
-        }
+        system = ((ROUTER_PROMPT if self.cfg.get("ai_actions", True) else SYSTEM_PROMPT)
+                  + (f'\nWhen chatting, sometimes call the user "{self.cfg["call_me"]}".' if self.cfg.get("call_me") else ""))
+        messages = [{"role": "system", "content": system}, *self.history]
+        thinking = None
         if self.cfg.get("thinking_sound", True):
-            threading.Thread(target=self.tts.say, args=(self.tts.thinking,), daemon=True).start()
+            # Only say "One moment" if the answer is actually slow.
+            thinking = threading.Timer(float(self.cfg.get("thinking_after", 1.2)), self.tts.say, args=(self.tts.thinking,))
+            thinking.daemon = True
+            thinking.start()
         started = time.monotonic()
-        answer = None
-        # If the server still says no, try simpler requests: no options, then no history.
+        answer, used = None, ""
+        order = ["openai", "local"] if str(self.cfg.get("ai_provider", "openai")) == "openai" else ["local"]
+        for provider in order:
+            answer = self._ask_openai(messages) if provider == "openai" else self._ask_local(messages)
+            if answer is not None:
+                used = provider
+                break
+        if thinking is not None:
+            thinking.cancel()
+        if answer is None:
+            self.history.pop()
+            return '{"say": "Sorry, my thinking brain isn\'t answering right now."}'
+        log.info("AI answered in %.1f s (%s)", time.monotonic() - started,
+                 self.cfg.get("openai_model") if used == "openai" else self.cfg["ollama_model"])
+        self.history.append({"role": "assistant", "content": answer})
+        return answer
+
+    # ---------- ChatGPT (OpenAI API) ----------
+    def _openai_key(self):
+        import os
+        from ..core.config import read_env_file, KEYS_DIR, LEGACY
+        if os.environ.get("OPENAI_API_KEY"):
+            return os.environ["OPENAI_API_KEY"]
+        files = [self.cfg.get("openai_env_file") or "", KEYS_DIR / "openai.env", KEYS_DIR / "spotify.env", LEGACY / ".env"]
+        for f in files:
+            if not f:
+                continue
+            env = read_env_file(f)
+            for k in ("OPENAI_API_KEY", "OPENAI_KEY", "CHATGPT_API_KEY", "OPENAI_TOKEN"):
+                if env.get(k):
+                    return env[k]
+        return ""
+
+    def _ask_openai(self, messages):
+        key = self._openai_key()
+        if not key:
+            if not getattr(self, "_warned_key", False):
+                log.warning("no OpenAI key found (OPENAI_API_KEY in ~/AIClock/.env or ~/.config/ori/keys/openai.env); "
+                            "using the AI on the Pi")
+                self._warned_key = True
+            return None
+        body = {"model": self.cfg.get("openai_model", "gpt-5.4-mini"), "messages": messages,
+                "max_completion_tokens": 300, "reasoning_effort": "none"}
+        for _ in range(3):
+            try:
+                req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps(body).encode(),
+                                             headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+                with urllib.request.urlopen(req, timeout=float(self.cfg.get("openai_timeout", 12))) as resp:
+                    return json.loads(resp.read())["choices"][0]["message"]["content"].strip()
+            except urllib.error.HTTPError as exc:
+                detail = exc.read()[:300].decode("utf-8", "replace")
+                # Older or different models: drop the settings they don't take, and try again.
+                if exc.code == 400 and "reasoning" in detail and "reasoning_effort" in body:
+                    body.pop("reasoning_effort")
+                    continue
+                if exc.code == 400 and "max_completion_tokens" in detail:
+                    body["max_tokens"] = body.pop("max_completion_tokens")
+                    continue
+                log.warning("ChatGPT failed: HTTP %s %s", exc.code, detail[:200])
+                return None
+            except Exception as exc:
+                log.warning("ChatGPT failed: %s", exc)
+                return None
+        return None
+
+    # ---------- the AI on the Pi (Hailo-10H, hailo-ollama) ----------
+    def _ask_local(self, messages):
+        # Same shape as the old assistant used: the Hailo-10H server rejects extra fields
+        # like keep_alive with a 500 error.
+        payload = {"model": self.cfg["ollama_model"], "messages": messages, "stream": False,
+                   "options": {"temperature": 0.4, "num_predict": int(self.cfg.get("ai_max_words", 45) * 1.4)}}
         plain = {k: v for k, v in payload.items() if k != "options"}
-        single = dict(plain, messages=[payload["messages"][0], payload["messages"][-1]])
+        single = dict(plain, messages=[messages[0], messages[-1]])
         shapes = (payload, plain, single)
         for i in range(self._ai_shape, len(shapes)):
-            attempt = shapes[i]
             try:
-                req = urllib.request.Request(self.cfg["ollama_url"], data=json.dumps(attempt).encode(),
+                req = urllib.request.Request(self.cfg["ollama_url"], data=json.dumps(shapes[i]).encode(),
                                              headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(req, timeout=float(self.cfg.get("ai_timeout", 120))) as resp:
                     answer = json.loads(resp.read())["message"]["content"].strip()
                 self._ai_shape = i
-                log.info("AI answered in %.1f s (%s)", time.monotonic() - started, self.cfg["ollama_model"])
-                break
+                return answer
             except urllib.error.HTTPError as exc:
-                detail = exc.read()[:200].decode("utf-8", "replace")
-                log.warning("AI fallback failed: HTTP %s %s", exc.code, detail)
+                log.warning("local AI failed: HTTP %s %s", exc.code, exc.read()[:200].decode("utf-8", "replace"))
             except Exception as exc:
-                log.warning("AI fallback failed: %s", exc)
-                break
-        if answer is None:
-            self.history.pop()
-            return '{"say": "Sorry, my thinking brain isn\'t answering right now."}'
-        self.history.append({"role": "assistant", "content": answer})
-        return answer
+                log.warning("local AI failed: %s", exc)
+                return None
+        return None
 
 
 # Voice styles. "butler": a calm, crisp British male voice with a little polish

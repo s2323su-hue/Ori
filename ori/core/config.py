@@ -120,6 +120,11 @@ DEFAULTS = {
         "end_pause": 1.6,            # how long you can pause mid-sentence before Ori stops listening
         "listen_max": 15.0,          # longest request
         "call_me": "",               # e.g. "sir": how Ori addresses you in its answers
+        # "openai": ChatGPT (fast; key OPENAI_API_KEY from the old app's .env or keys/openai.env),
+        # falling back to the AI on the Pi when offline. "local": only the AI on the Pi.
+        "ai_provider": "openai",
+        "openai_model": "gpt-5.4-mini",
+        "thinking_after": 1.2,       # say "One moment" only if the answer takes longer than this
         "ollama_url": "http://localhost:8000/api/chat",
         # qwen2.5 1.5B answers about twice as fast as llama3.2 3B on the Hailo-10H.
         "ollama_model": "qwen2.5-instruct:1.5b",
