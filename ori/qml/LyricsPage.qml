@@ -5,7 +5,7 @@ import "."
 // Lyrics. This page does the timing; the look comes from one of the styles:
 //   playful  - one line at a time, every line rolls its own animation (MorningBlues-ish)
 //   type     - a big line typed out letter by letter
-//   collage  - lines pile up around the screen like a poster
+//   collage  - huge flat capitals top and bottom with the album cover in front, like a poster
 // Swipe up/down or turn knob 2 to change style. Press knob 2 for the album-art backdrop.
 Item {
     id: page

@@ -58,7 +58,7 @@ There are seven pages: **Clock · Music · Lyrics · Rooms · Watch · Calendar 
 - **Lyrics** has three styles. Swipe up or down (or turn knob 2) to switch, and Ori remembers your pick:
   - **Playful**: one line at a time, and every line picks its own entrance, drift, exit, tilt and highlighted word.
   - **Typewriter**: one line at a time, typed out letter by letter in a clean plain typeface.
-  - **Collage**: chunky 3D letters flip in around the screen; older lines sink back into the distance.
+  - **Collage**: a poster in the style of the Morning Blues speaker. Huge flat capitals run along the top and bottom of the screen, one line at a time, and the album cover sits in front of them so the letters tuck behind it. A new line rises out from behind the cover; the previous line stays dimmed in the other band.
 
   Press knob 2 to put a blurred album-art backdrop behind the lyrics. Tap to play or pause, and long-press to go back to Music. Voice: "collage lyrics", "change the lyrics style".
 - **Rooms** has Tuya scenes, tiles for each device (tap a tile to switch it on or off), and one brightness bar for all the lights.
