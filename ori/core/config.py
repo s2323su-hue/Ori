@@ -118,7 +118,13 @@ DEFAULTS = {
         "piper_model": _pick(MODELS_DIR / "voices" / "en_US-lessac-medium.onnx", LEGACY / "voices" / "en_US-lessac-medium.onnx"),
         "pitch": 320,                # only for voice_style = "ori"
         # "butler": calm British male voice (downloaded the first time); "ori": the original high voice.
-        "voice_style": "butler",
+        "voice_style": "butler",     # the Pi's own voice (used offline / as backup)
+        # OpenAI voice and speech-to-text (same key as ChatGPT); the Pi's own takes over if unavailable.
+        "tts_provider": "openai",    # "openai" or "piper"
+        "openai_voice": "ballad",    # alloy, ash, ballad, coral, echo, sage, shimmer, verse, marin, cedar
+        "openai_voice_style": "",    # extra instructions, e.g. "warm and cheerful, a bit faster"
+        "stt_provider": "openai",    # "openai" or "local" (Whisper on the Pi)
+        "openai_stt_model": "gpt-4o-mini-transcribe",
         "listen_wait": 8.0,          # seconds Ori waits for you to start talking after the chime
         "end_pause": 1.6,            # how long you can pause mid-sentence before Ori stops listening
         "listen_max": 15.0,          # longest request

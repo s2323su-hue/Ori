@@ -85,6 +85,22 @@ SYSTEM_PROMPT = (
 )
 
 
+def openai_key(cfg):
+    """OPENAI_API_KEY from the environment, keys/openai.env, or the old app's .env."""
+    import os
+    from ..core.config import read_env_file, KEYS_DIR, LEGACY
+    if os.environ.get("OPENAI_API_KEY"):
+        return os.environ["OPENAI_API_KEY"]
+    for f in (cfg.get("openai_env_file") or "", KEYS_DIR / "openai.env", KEYS_DIR / "spotify.env", LEGACY / ".env"):
+        if not f:
+            continue
+        env = read_env_file(f)
+        for k in ("OPENAI_API_KEY", "OPENAI_KEY", "CHATGPT_API_KEY", "OPENAI_TOKEN"):
+            if env.get(k):
+                return env[k]
+    return ""
+
+
 class Mic:
     """One long-running parec stream shared by wake word and recording."""
 
@@ -498,11 +514,57 @@ class Voice:
                     break
         return b"".join(out)
 
+    VOCAB = ("Jarvis, Ori, Spotify, playlist, lyrics, alarm, timer, pomodoro, Notion, to-do list, calendar, "
+             "today, tomorrow, YouTube, Netflix, Disney Plus, bass")
+
     def transcribe(self, pcm):
+        if str(self.cfg.get("stt_provider", "openai")) == "openai":
+            text = self._transcribe_openai(pcm)
+            if text is not None:
+                return text
+        return self._transcribe_local(pcm)
+
+    def _transcribe_openai(self, pcm):
+        """OpenAI's transcription model: far more accurate than the small Whisper on the Pi,
+        especially with accents and background noise. None = not available, use the Pi."""
+        key = openai_key(self.cfg)
+        if not key:
+            return None
+        import io
+        import uuid
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE); w.writeframes(pcm)
+        boundary = uuid.uuid4().hex
+        fields = {"model": self.cfg.get("openai_stt_model", "gpt-4o-mini-transcribe"), "language": "en",
+                  "prompt": "Voice commands to a smart speaker called Jarvis. Words: " + self.VOCAB}
+        body = b""
+        for k, v in fields.items():
+            body += f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+        body += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\n'
+                 f"Content-Type: audio/wav\r\n\r\n").encode() + buf.getvalue() + f"\r\n--{boundary}--\r\n".encode()
+        started = time.monotonic()
+        try:
+            req = urllib.request.Request("https://api.openai.com/v1/audio/transcriptions", data=body, headers={
+                "Authorization": "Bearer " + key, "Content-Type": f"multipart/form-data; boundary={boundary}"})
+            with urllib.request.urlopen(req, timeout=float(self.cfg.get("openai_timeout", 12))) as resp:
+                text = (json.loads(resp.read()).get("text") or "").strip()
+            log.info("transcribed in %.1f s (OpenAI)", time.monotonic() - started)
+        except urllib.error.HTTPError as exc:
+            log.warning("OpenAI transcription failed: HTTP %s %s", exc.code, exc.read()[:200].decode("utf-8", "replace"))
+            return None
+        except Exception as exc:
+            log.warning("OpenAI transcription failed: %s", exc)
+            return None
+        if text.lower().strip(" .!") in ("", "you", "thank you", "thanks for watching", "bye"):
+            return ""
+        return text
+
+    def _transcribe_local(self, pcm):
         audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
         segments, _ = self.whisper.transcribe(
             audio, language="en", beam_size=3, condition_on_previous_text=False,
-            initial_prompt="Ori, Spotify, lyrics, alarm, timer, lights, scene, weather, calendar, today, tomorrow.")
+            initial_prompt=self.VOCAB + ".")
         text = " ".join(s.text for s in segments).strip()
         # Whisper's favourite hallucinations on silence.
         if text.lower().strip(" .!") in ("", "you", "thank you", "thanks for watching", "bye"):
@@ -516,6 +578,10 @@ class Voice:
             name, args = hit
             if name == "noop":
                 return "", False
+            if name == "voice.next":
+                return self.tts.next_voice(args.get("name")), False
+            if name == "voice.keep":
+                return "Lovely. I'll keep this voice.", False
             if name.startswith("eq."):
                 say = self.eq.handle(name[3:], args.get("db"))
                 from . import aec
@@ -696,19 +762,7 @@ class Voice:
 
     # ---------- ChatGPT (OpenAI API) ----------
     def _openai_key(self):
-        import os
-        from ..core.config import read_env_file, KEYS_DIR, LEGACY
-        if os.environ.get("OPENAI_API_KEY"):
-            return os.environ["OPENAI_API_KEY"]
-        files = [self.cfg.get("openai_env_file") or "", KEYS_DIR / "openai.env", KEYS_DIR / "spotify.env", LEGACY / ".env"]
-        for f in files:
-            if not f:
-                continue
-            env = read_env_file(f)
-            for k in ("OPENAI_API_KEY", "OPENAI_KEY", "CHATGPT_API_KEY", "OPENAI_TOKEN"):
-                if env.get(k):
-                    return env[k]
-        return ""
+        return openai_key(self.cfg)
 
     def _ask_openai(self, messages):
         key = self._openai_key()
@@ -772,11 +826,12 @@ class Voice:
 # "ori": the original bright, high voice.
 VOICES = {
     "butler": {"model": "en_GB-alan-medium", "url": "en/en_GB/alan/medium",
-               "fx": ["pitch", "+30", "bass", "+1", "treble", "+2", "reverb", "14", "60", "30", "0", "0", "-10",
-                      "norm", "-1"],
+               "fx": ["treble", "+2", "reverb", "8", "60", "20", "0", "0", "-14", "norm", "-1"],
                "thinking": "One moment."},
     "ori": {"model": None, "fx": None, "thinking": "Hmm, let me think."},
 }
+DEFAULT_VOICE_STYLE = ("Voice: a calm, friendly British assistant, light and smooth, not deep. "
+                       "Crisp, clear diction, a gentle smile in the voice, brisk natural pace. Never gravelly.")
 VOICE_HOST = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 
 
@@ -811,6 +866,81 @@ class Speaker:
                        input=text, text=True, check=True, capture_output=True, timeout=30)
 
     def say(self, text):
+        if str(self.cfg.get("tts_provider", "openai")) == "openai" and not self._openai_down():
+            with self.lock:
+                if self._say_openai(text):
+                    return
+        self._say_piper(text)
+
+    VOICE_LIST = ["ballad", "verse", "ash", "cedar", "marin", "sage", "coral", "alloy", "echo", "shimmer"]
+
+    @property
+    def voice_name(self):
+        from ..core.config import STATE_DIR
+        try:
+            saved = (STATE_DIR / "openai_voice").read_text().strip()
+            if saved:
+                return saved
+        except OSError:
+            pass
+        return self.cfg.get("openai_voice", "ballad")
+
+    def next_voice(self, name=None):
+        """'Try a different voice': step through OpenAI's voices; Ori remembers the last one."""
+        from ..core.config import STATE_DIR
+        if name not in self.VOICE_LIST:
+            cur = self.voice_name
+            name = self.VOICE_LIST[(self.VOICE_LIST.index(cur) + 1) % len(self.VOICE_LIST)] if cur in self.VOICE_LIST \
+                else self.VOICE_LIST[0]
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        (STATE_DIR / "openai_voice").write_text(name)
+        return f"How about this voice? I'm {name.capitalize()}. Say keep this voice, or try a different voice."
+
+    def _openai_down(self):
+        # After a failure, stay on the Pi voice for 10 minutes instead of trying (and waiting) every time.
+        return time.monotonic() < getattr(self, "_openai_retry_at", 0)
+
+    def _say_openai(self, text):
+        """OpenAI's voice, streamed as raw audio into paplay so it starts speaking straight away."""
+        key = openai_key(self.cfg)
+        if not key:
+            return False
+        body = {"model": self.cfg.get("openai_tts_model", "gpt-4o-mini-tts"), "input": text[:4000],
+                "voice": self.voice_name, "response_format": "pcm",
+                "instructions": (DEFAULT_VOICE_STYLE + " " + str(self.cfg.get("openai_voice_style") or "")).strip()}
+        try:
+            req = urllib.request.Request("https://api.openai.com/v1/audio/speech", data=json.dumps(body).encode(),
+                                         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+            resp = urllib.request.urlopen(req, timeout=float(self.cfg.get("openai_timeout", 12)))
+        except urllib.error.HTTPError as exc:
+            log.warning("OpenAI voice failed: HTTP %s %s; using the Pi voice", exc.code,
+                        exc.read()[:200].decode("utf-8", "replace"))
+            self._openai_retry_at = time.monotonic() + 600
+            return False
+        except Exception as exc:
+            log.warning("OpenAI voice failed: %s; using the Pi voice", exc)
+            self._openai_retry_at = time.monotonic() + 600
+            return False
+        # 24 kHz, 16-bit, mono PCM
+        self.proc = subprocess.Popen(["paplay", "--raw", "--format=s16le", "--rate=24000", "--channels=1"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            with resp:
+                while True:
+                    chunk = resp.read(4800)
+                    if not chunk or self.proc is None or self.proc.poll() is not None:
+                        break
+                    self.proc.stdin.write(chunk)
+            if self.proc is not None and self.proc.stdin:
+                self.proc.stdin.close()
+                self.proc.wait()
+        except (BrokenPipeError, OSError):
+            pass   # stopped (knob or "cancel") while speaking
+        finally:
+            self.proc = None
+        return True
+
+    def _say_piper(self, text):
         with self.lock, tempfile.TemporaryDirectory() as tmp:
             raw, out = Path(tmp) / "raw.wav", Path(tmp) / "out.wav"
             try:

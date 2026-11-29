@@ -156,6 +156,15 @@ def _(m, t):
 @rule(r"^(turn )?shuffle (on|off)$|^(turn )?(on|off) shuffle$")
 def _(m, t): return "music.shuffle", {"on": "on" in (m.group(2) or m.group(4))}
 
+# ---------- Ori's own voice ----------
+@rule(r"(change|switch|try|use)( to)?( a| your| another| the next| the)?( different| new| other| \w+)? voice|next voice")
+def _(m, t):
+    name = re.search(r"\b(ballad|verse|ash|cedar|marin|sage|coral|alloy|echo|shimmer)\b", t)
+    return "voice.next", ({"name": name.group(1)} if name else {})
+
+@rule(r"^(keep|i like) (this|that|the) voice")
+def _(m, t): return "voice.keep", {}
+
 # ---------- equaliser ----------
 @rule(r"(bass boost|bass) (off|on)$|^(turn |switch )?(off|on) (the )?bass( boost)?$|^(normal|flat) (sound|eq|audio)$|^(no|remove the) bass( boost)?$")
 def _(m, t):
