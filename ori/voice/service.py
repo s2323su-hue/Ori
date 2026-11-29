@@ -142,6 +142,8 @@ class Voice:
         self.noise = deque(maxlen=40)          # last ~3 s of mic levels
         self.room = deque(maxlen=750)          # last ~60 s, to learn how quiet the room usually is
         self._ran_long = False
+        self.own_audio = False                 # Ori is playing music or a video itself
+        threading.Thread(target=self._watch_audio, name="audio-state", daemon=True).start()
 
         log.info("loading models…")
         self.mic = Mic(cfg["mic_source"])
@@ -156,6 +158,15 @@ class Voice:
         d.register("talk", lambda: self.talk_now.set() or "")
         d.register("cancel", self.cancel)
         IPCServer(config.RUNTIME_DIR / "ori-voice.sock", d, lambda e: None).start()
+
+    def _watch_audio(self):
+        while True:
+            try:
+                r = self.ui.command("audio.state")
+                self.own_audio = bool(r.get("music") or r.get("video"))
+            except Exception:
+                self.own_audio = False
+            time.sleep(2)
 
     def _load_wake(self):
         path = Path(self.cfg["wake_model"])
@@ -189,7 +200,7 @@ class Voice:
         base = float(self.cfg["wake_threshold"])
         need = max(1, int(self.cfg.get("wake_frames", 2)))
         boost = float(self.cfg.get("busy_room_boost", 0.2))
-        threshold, hits, busy_was = base, 0, False
+        threshold, hits, busy_was, frame_no = base, 0, False, 0
         log.info("listening on mic source: %s", self.mic.source)
         # once a minute, say how loud the mic is and how close it came to "Hey Ori",
         # so a dead or wrong microphone shows up in the log
@@ -219,13 +230,21 @@ class Voice:
                 continue
             # Busy room (TV, music, a video): the last 3 s are much louder than the room
             # usually is, so "Hey Ori" has to be clearer to count.
-            if len(self.room) > 100 and len(self.room) % 12 == 0:
+            frame_no += 1
+            if len(self.room) > 100 and frame_no % 12 == 0:   # about once a second
                 quiet = sorted(self.room)[len(self.room) // 10]
                 now_level = sorted(self.noise)[len(self.noise) // 2]
                 busy = now_level > max(3 * quiet, 150)
-                threshold = min(0.95, base + boost) if busy else base
+                if self.own_audio:
+                    # The loud sound is Ori's own music, which echo cancellation removes from
+                    # the mic, so be a little MORE sensitive, not less.
+                    busy = "own"
+                    threshold = float(self.cfg.get("wake_threshold_music", 0.4))
+                else:
+                    threshold = min(0.95, base + boost) if busy else base
                 if busy != busy_was:
-                    log.info("room %s: wake word needs %.2f", "busy" if busy else "quiet again", threshold)
+                    log.info("%s: wake word needs %.2f",
+                             {"own": "Ori is playing", True: "room busy", False: "room quiet"}[busy], threshold)
                     busy_was = busy
             scores = self.wake.predict(np.frombuffer(frame, dtype=np.int16))
             score = max(scores.values()) if scores else 0.0
@@ -534,6 +553,8 @@ def main():
     if not cfg["voice"].get("enabled", True):
         log.info("voice disabled in config; exiting")
         return 0
+    from . import aec
+    aec.setup(cfg["voice"])
     Voice(cfg["voice"]).run()
 
 

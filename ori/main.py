@@ -281,6 +281,8 @@ def main():
     r("music.request", lambda query="", kind="", shuffle=None: spotify.play_request(query, kind, shuffle))
     r("music.shuffle", lambda on=True: spotify.set_shuffle(on) or ("Shuffle on." if on else "Shuffle off."))
     r("music.what", spotify.describe)
+    # For the voice service: is Ori itself making sound (echo cancellation removes it)?
+    r("audio.state", lambda: {"say": "", "music": bool(spotify.state.get("playing")), "video": bool(bridge._app)})
     r("spotify.browse", browse)
     r("spotify.reload", lambda: setattr(spotify, "_client", None) or "")
     r("spotify.play", lambda uri, context_uri="", uris=None: spotify.play_uri(uri, context_uri, uris))
