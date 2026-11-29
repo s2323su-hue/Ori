@@ -170,6 +170,8 @@ class Voice:
         from faster_whisper import WhisperModel
         self.whisper = WhisperModel(cfg["whisper_model"], device="cpu", compute_type="int8")
         self.tts = Speaker(cfg)
+        from .speaker_id import VoiceID
+        self.vid = VoiceID(cfg)
         log.info("ready")
 
         # Little socket so the display can say "talk now" / "cancel".
@@ -282,7 +284,7 @@ class Voice:
                 report_at, loudest, best = time.monotonic() + 60, 0.0, 0.0
             if self.talk_now.is_set():
                 self.talk_now.clear()
-                self.converse()
+                self.converse(manual=True)   # you pressed the knob, so it's you: no voice check
                 continue
             try:
                 frame = self.mic.read(0.5)
@@ -325,7 +327,7 @@ class Voice:
                 self.wake.reset()
                 self.converse()
 
-    def converse(self):
+    def converse(self, manual=False):
         """One exchange, plus follow-ups while Ori is asking you something."""
         follow_up = False
         for _ in range(4):
@@ -340,9 +342,19 @@ class Voice:
                 if not audio and not self.cancelled.is_set():
                     log.info("didn't hear you start talking (needed level %.0f)", self._last_threshold)
                 break
+            if not manual and self.vid.enrolled and self.vid.is_you(audio) is False:
+                log.info("ignored: not your voice")
+                break
             self.state("thinking")
             text = self.transcribe(audio)
             log.info("heard: %r", text)
+            if re.search(r"\b(learn|remember|train|recogni[sz]e|know|save) (my|me by my|to my) voice|voice training", text, re.I):
+                self.enroll()
+                break
+            if re.search(r"\b(forget|delete|reset|stop recogni[sz]ing) my voice", text, re.I):
+                self.vid.forget()
+                self.tts.say(self._address("Okay, I've forgotten your voice. Anyone can talk to me again."))
+                break
             if not text:
                 log.info("heard nothing clear; stopped listening")
                 break
@@ -363,6 +375,37 @@ class Voice:
         if self.wake is not None:
             self.wake.reset()
         self.state("idle")
+
+    ENROL_PROMPTS = [
+        "Tell me what you did today.",
+        "Now tell me about your favourite song.",
+        "Say what you'd like for dinner tonight.",
+        "Tell me what's on your mind.",
+        "Last one. Say the alphabet, or count to ten.",
+    ]
+
+    def enroll(self):
+        """'Learn my voice': five short recordings make your voiceprint."""
+        if not self.vid.available:
+            self.tts.say("I can't learn voices yet. The voice recognition add-on isn't installed.")
+            return
+        self.tts.say("Sure. After each chime, talk normally for a few seconds. Five times.")
+        clips = []
+        for prompt in self.ENROL_PROMPTS:
+            if self.cancelled.is_set():
+                return
+            self.state("speaking", heard="", reply=prompt)
+            self.tts.say(prompt)
+            self.state("listening")
+            self.tts.earcon("listen")
+            clip = self.record(initial_timeout=8.0, silence_s=1.4, max_s=8.0)
+            if clip:
+                clips.append(clip)
+        if self.vid.save(clips):
+            self.tts.say(self._address("Got it. From now on I'll only listen to you. Hold the third knob to talk "
+                                       "if I ever miss you."))
+        else:
+            self.tts.say("I didn't hear enough to learn your voice. Let's try again later.")
 
     # ---------- listening ----------
     def _address(self, reply):
