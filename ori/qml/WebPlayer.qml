@@ -73,6 +73,54 @@ Item {
         function onWebKey(name) { if (player.open) player.remote(name) }
     }
 
+    // ---------- touch remote (YouTube TV) ----------
+    // YouTube's TV version only understands remote buttons, so on it the screen
+    // becomes a touchpad: swipe to move, tap to select, press and hold to go back.
+    // Netflix and Disney+ are normal touch websites and don't get this.
+    readonly property bool touchRemote: open && ori.app === "youtube"
+    property bool hintShown: false
+    onTouchRemoteChanged: if (touchRemote && !hintShown) { hintShown = true; ori.run("ui.toast", { text: "Swipe to move · tap to select · hold to go back" }) }
+
+    MouseArea {
+        id: pad
+        anchors.fill: viewLoader
+        z: 1
+        enabled: player.touchRemote && !player.keyboardShown
+        visible: enabled
+        readonly property real step: 110        // px of finger travel per move
+        property real ox: 0
+        property real oy: 0
+        property bool moved: false
+        property bool held: false
+        onPressed: function(m) { ox = m.x; oy = m.y; moved = false; held = false }
+        onPositionChanged: function(m) {
+            var dx = m.x - ox, dy = m.y - oy
+            if (Math.abs(dx) >= step && Math.abs(dx) > Math.abs(dy)) {
+                player.remote(dx > 0 ? "Right" : "Left"); ox = m.x; oy = m.y; moved = true
+            } else if (Math.abs(dy) >= step && Math.abs(dy) >= Math.abs(dx)) {
+                player.remote(dy > 0 ? "Down" : "Up"); ox = m.x; oy = m.y; moved = true
+            }
+        }
+        onPressAndHold: if (!moved) { held = true; player.remote("Back") }
+        onReleased: if (!moved && !held) player.remote("Enter")
+        pressAndHoldInterval: 600
+
+        // Little ripple where you touch, so it feels responsive.
+        Rectangle {
+            id: ripple
+            width: 90; height: 90; radius: 45
+            color: "transparent"; border.width: 3; border.color: Qt.rgba(1, 1, 1, 0.7)
+            opacity: 0
+            x: pad.mouseX - width / 2; y: pad.mouseY - height / 2
+        }
+        onPressedChanged: if (pressed) rippleAnim.restart()
+        ParallelAnimation {
+            id: rippleAnim
+            NumberAnimation { target: ripple; property: "opacity"; from: 0.8; to: 0; duration: 500 }
+            NumberAnimation { target: ripple; property: "scale"; from: 0.4; to: 1.3; duration: 500; easing.type: Easing.OutCubic }
+        }
+    }
+
     // ---------- keyboard ----------
     property var view: null
     property bool typing: false          // a text box on the page has focus
