@@ -253,7 +253,7 @@ Item {
     // "Back" inside the app (same as Escape / a TV remote's back button).
     Item {
         id: appBack
-        x: back.x + back.width + 12; y: back.y
+        x: 20; y: 18
         width: 118; height: 52
         visible: player.open && ori.app === "youtube_tv"
         opacity: back.opacity
@@ -274,6 +274,7 @@ Item {
         id: back
         x: 20; y: 18
         width: 140; height: 52
+        visible: false          // knob 1 goes home; this item just keeps the shared fade timer
         property bool lit: true
         opacity: lit || ma.pressed ? 1 : 0.28
         Behavior on opacity { NumberAnimation { duration: 400 } }
