@@ -40,6 +40,7 @@ QtObject {
     readonly property string clockFont: ori.clockFont
     readonly property string uiFont: "Inter"
     readonly property string serifFont: "Instrument Serif"
+    readonly property string posterFont: "Anton"        // heavy condensed capitals, for the Stage lyrics
     readonly property string typeFont: "Arimo"          // plain Helvetica/Arial-style, for the Typewriter lyrics
 
     readonly property int radius: 28

@@ -156,7 +156,7 @@ class Bridge(QObject):
         self._appsStatus = {}
         self._knobs = False
         self._lyricsTuning = dict(cfg.get("lyrics", {}))
-        self._lyricsStyle = cfg.get("lyrics", {}).get("style", "playful")
+        self._lyricsStyle = cfg.get("lyrics", {}).get("style", "stage")
         self._lyricsArtwork = bool(cfg.get("lyrics", {}).get("artwork", False))
         self._restore_ui_state()
         self._clockWeight = float(d.get("clock_weight", 8))

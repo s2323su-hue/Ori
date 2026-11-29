@@ -85,7 +85,7 @@ DEFAULTS = {
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3,
                  "clicks_per_step": 2},   # knobs 1 and 2: clicks needed per move (1 = most sensitive)
     "audio": {"alarm_sound": "", "volume_max": 100},   # up to 150 boosts past 100% (can distort)
-    "lyrics": {"line_seconds": 3.2, "chaos": 1.0},
+    "lyrics": {"line_seconds": 3.2, "chaos": 1.0, "style": "stage"},
     "voice": {
         "enabled": True,
         "wake_model": _pick(MODELS_DIR / "hey_ori.onnx", LEGACY / "hey_ori.onnx"),

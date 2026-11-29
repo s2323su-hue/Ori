@@ -323,9 +323,10 @@ def main():
     r("ui.theme", lambda mode="toggle": bridge.set_theme(mode))
     r("ui.night", lambda mode="toggle": bridge.set_night(mode))
     r("ui.palette", lambda name: bridge.set("palette", name))
-    styles = ["playful", "type", "collage"]
+    styles = ["stage", "collage", "playful", "type"]
 
     def lyrics_style(name="next"):
+        name = {"poster": "stage", "music video": "stage"}.get(name, name)
         if name in ("next", "previous"):
             i = styles.index(bridge._lyricsStyle) if bridge._lyricsStyle in styles else 0
             name = styles[(i + (1 if name == "next" else -1)) % len(styles)]

@@ -17,8 +17,10 @@ VolumePill 1.0 VolumePill.qml
 CalendarPage 1.0 CalendarPage.qml
 LyricsPlayful 1.0 LyricsPlayful.qml
 LyricsType 1.0 LyricsType.qml
-LyricsCollage 1.0 LyricsCollage.qml
+LyricsStage 1.0 LyricsStage.qml
+PosterLine 1.0 PosterLine.qml
 WatchPage 1.0 WatchPage.qml
 WebPlayer 1.0 WebPlayer.qml
 OriKeyboard 1.0 OriKeyboard.qml
 BrowseView 1.0 BrowseView.qml
+LyricsCollage 1.0 LyricsCollage.qml

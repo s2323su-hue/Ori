@@ -1,0 +1,119 @@
+import QtQuick
+import QtQuick.Effects
+import "."
+
+// Style "stage" (MorningBlues): the album art fills the screen in muted, filmic
+// colour and moves like a camera (slow push-ins, the odd cut), and each lyric
+// line lands on top as a poster: stacked, split top/bottom, tucked in a corner,
+// or plain ink on a washed-out frame.
+Item {
+    id: stage
+    property var page: null
+    readonly property int index: page ? page.index : -1
+    readonly property string artwork: page && page.np ? (page.np.artwork || "") : ""
+    property var current: null
+    property string layout: "stack"
+    property int linesSinceCut: 0
+    clip: true
+
+    function pickLayout() {
+        var r = Math.random()
+        return r < 0.42 ? "stack" : r < 0.62 ? "split" : r < 0.78 ? "corner" : "plain"
+    }
+    function reset() {
+        if (current) current.leave()
+        current = null
+        shot(true)
+    }
+    onIndexChanged: {
+        if (!page) return
+        if (current) current.leave()
+        current = null
+        var text = index >= 0 && page.lines[index] ? page.lines[index].text : ""
+        if (!text.length) return
+        var l = pickLayout()
+        if (l === layout && Math.random() < 0.5) l = pickLayout()    // fewer repeats
+        layout = l
+        current = lineComponent.createObject(lines, { text: text, layout: l })
+        // camera: a hard cut every few lines, otherwise a new slow move
+        linesSinceCut++
+        if (linesSinceCut >= 3 + Math.floor(Math.random() * 3)) { linesSinceCut = 0; shot(true) }
+        else shot(false)
+    }
+    onArtworkChanged: shot(true)
+
+    // ---------------- the "music video" behind the words ----------------
+    Item {
+        id: camera
+        width: parent.width; height: parent.height
+        transformOrigin: Item.Center
+        Image {
+            id: art
+            anchors.fill: parent
+            source: stage.artwork
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(1280, 1280)
+            asynchronous: true
+            visible: false
+        }
+        MultiEffect {
+            anchors.fill: parent
+            source: art
+            visible: art.status === Image.Ready
+            saturation: -0.75                 // mostly black & white, a hint of colour
+            contrast: 0.15
+            brightness: Theme.dark ? -0.12 : 0.05
+        }
+    }
+    // Veil so the words always read; heavier for the plain-ink layout.
+    Rectangle {
+        anchors.fill: parent
+        color: stage.layout === "plain" ? (Theme.dark ? "#000000" : "#f4f3ef") : "#000000"
+        opacity: art.status !== Image.Ready ? 0
+                 : stage.layout === "plain" ? 0.72 : (Theme.dark ? 0.32 : 0.18)
+        Behavior on opacity { NumberAnimation { duration: 600 } }
+        Behavior on color { ColorAnimation { duration: 600 } }
+    }
+    // Soft vignette at top and bottom, like a film frame.
+    Rectangle {
+        anchors.fill: parent
+        visible: art.status === Image.Ready
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.35) }
+            GradientStop { position: 0.25; color: "transparent" }
+            GradientStop { position: 0.75; color: "transparent" }
+            GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.4) }
+        }
+    }
+    // A quick dip to black on hard cuts.
+    Rectangle { id: cutFlash; anchors.fill: parent; color: "#000000"; opacity: 0 }
+
+    // Camera moves: a new framing (zoom + position) eased in over several seconds.
+    function shot(cut) {
+        var s = 1.08 + Math.random() * 0.32
+        var maxX = (s - 1) * width / 2, maxY = (s - 1) * height / 2
+        var tx = (Math.random() * 2 - 1) * maxX, ty = (Math.random() * 2 - 1) * maxY
+        move.stop()
+        if (cut) {
+            camera.scale = s + 0.06; camera.x = tx; camera.y = ty
+            flash.restart()
+            moveScale.to = s; moveX.to = tx * 0.7; moveY.to = ty * 0.7
+        } else {
+            moveScale.to = s; moveX.to = tx; moveY.to = ty
+        }
+        move.start()
+    }
+    ParallelAnimation {
+        id: move
+        NumberAnimation { id: moveScale; target: camera; property: "scale"; duration: 9000; easing.type: Easing.InOutSine }
+        NumberAnimation { id: moveX; target: camera; property: "x"; duration: 9000; easing.type: Easing.InOutSine }
+        NumberAnimation { id: moveY; target: camera; property: "y"; duration: 9000; easing.type: Easing.InOutSine }
+    }
+    SequentialAnimation {
+        id: flash
+        NumberAnimation { target: cutFlash; property: "opacity"; from: 0.55; to: 0; duration: 380; easing.type: Easing.OutQuad }
+    }
+
+    Item { id: lines; anchors.fill: parent }
+    Component { id: lineComponent; PosterLine {} }
+}

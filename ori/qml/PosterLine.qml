@@ -1,0 +1,205 @@
+import QtQuick
+import "."
+
+// One lyric line, MorningBlues style: heavy condensed capitals, rows stacked and
+// sized to the same width like a poster, white with a thick dark outline (or plain
+// ink on a light screen). Layouts: stack, split (top + bottom), corner, plain.
+Item {
+    id: line
+    anchors.fill: parent
+    property string text: ""
+    property string layout: "stack"
+    property bool exiting: false
+    readonly property bool outlined: layout !== "plain"
+    readonly property bool echo: layout === "plain" || (layout === "stack" && echoRoll < 0.25)
+    readonly property real echoRoll: Math.random()
+    readonly property bool leftAligned: Math.random() < 0.4
+    readonly property real fillScale: 0.9 + Math.random() * 0.1
+
+    readonly property color fill: outlined ? "#ffffff" : Theme.ink
+    readonly property color edge: Theme.red ? "#3a0805" : "#121216"
+
+    // ---- split the line into balanced rows ----
+    readonly property var words: text.toUpperCase().split(/\s+/).filter(function(w) { return w.length })
+    readonly property var rows: {
+        var n = words.length, chars = text.length
+        var want = layout === "corner" ? Math.max(2, Math.ceil(chars / 10))
+                 : chars <= 12 ? 1 : chars <= 30 ? 2 : chars <= 48 ? 3 : 4
+        want = Math.max(1, Math.min(want, 4, n))
+        // Try every way of cutting the words into `want` rows; keep the most even one.
+        var target = chars / want, best = null, bestCost = 1e9
+        function len(a, b) { var t = 0; for (var k = a; k < b; k++) t += words[k].length + (k > a ? 1 : 0); return t }
+        function walk(start, left, cuts, cost) {
+            if (cost >= bestCost) return
+            if (left === 1) {
+                var c = cost + Math.pow(len(start, n) - target, 2)
+                if (c < bestCost) { bestCost = c; best = cuts.concat([n]) }
+                return
+            }
+            for (var e = start + 1; e <= n - left + 1; e++)
+                walk(e, left - 1, cuts.concat([e]), cost + Math.pow(len(start, e) - target, 2))
+        }
+        walk(0, want, [], 0)
+        var out = [], prev = 0
+        for (var i = 0; i < best.length; i++) { out.push(words.slice(prev, best[i]).join(" ")); prev = best[i] }
+        return out
+    }
+
+    // ---- where the block goes ----
+    readonly property real blockW: layout === "split" ? width * 0.84
+                                 : layout === "corner" ? Math.min(460, width * 0.38)
+                                 : layout === "plain" ? Math.min(640, width * 0.52)
+                                 : Math.min(820, width * 0.66)
+    FontMetrics { id: fm; font.family: Theme.posterFont; font.pixelSize: 100 }
+    function sizeFor(row) {
+        var adv = Math.max(1, fm.advanceWidth(row))
+        var max = layout === "corner" ? 120 : 220
+        return Math.max(46, Math.min(max, 100 * blockW / adv))
+    }
+    // "plain" uses one size for every row, like normal text.
+    readonly property real plainSize: {
+        var s = 999
+        for (var i = 0; i < rows.length; i++) s = Math.min(s, sizeFor(rows[i]))
+        return Math.min(s, 96)
+    }
+
+    Column {
+        id: topBlock
+        width: line.blockW
+        spacing: 0
+        x: line.layout === "corner" ? 64
+           : line.layout === "plain" || line.leftAligned ? Math.max(70, (line.width - width) * 0.22)
+           : (line.width - width) / 2
+        y: line.layout === "split" ? 36
+           : line.layout === "corner" ? line.height - height - 70
+           : (line.height - height) / 2 - 10
+        Repeater {
+            model: line.layout === "split" ? line.rows.slice(0, Math.ceil(line.rows.length / 2)) : line.rows
+            delegate: PosterRow { required property string modelData; required property int index
+                                  host: line; row: modelData; order: index }
+        }
+    }
+    // second half of a "split" line sits at the bottom
+    Column {
+        width: line.blockW
+        visible: line.layout === "split" && line.rows.length > 1
+        x: (line.width - width) / 2
+        y: line.height - height - 40
+        Repeater {
+            model: line.layout === "split" ? line.rows.slice(Math.ceil(line.rows.length / 2)) : []
+            delegate: PosterRow { required property string modelData; required property int index
+                                  host: line; row: modelData; order: index + 2 }
+        }
+    }
+
+    // ---- curved echo of the line, slowly turning (like the ring around a speaker) ----
+    Item {
+        id: ring
+        visible: line.echo
+        width: 230; height: 230
+        x: line.width - width - 70; y: line.height - height - 40
+        opacity: 0
+        readonly property string ringText: {
+            var t = line.text.toLowerCase() + "  •  "
+            while (t.length < 46) t += t
+            return t.substring(0, 52)
+        }
+        Repeater {
+            model: ring.ringText.length
+            Text {
+                required property int index
+                readonly property real a: index / ring.ringText.length * Math.PI * 2
+                text: ring.ringText.charAt(index)
+                font.family: Theme.uiFont; font.pixelSize: 19; font.weight: Font.Bold
+                color: line.outlined ? "#ffffff" : Theme.ink
+                x: ring.width / 2 + Math.cos(a - Math.PI / 2) * 100 - width / 2
+                y: ring.height / 2 + Math.sin(a - Math.PI / 2) * 100 - height / 2
+                rotation: a * 180 / Math.PI
+            }
+        }
+        RotationAnimation on rotation { from: 0; to: -360; duration: 26000; loops: Animation.Infinite; running: ring.visible }
+        NumberAnimation on opacity { to: 0.75; duration: 900; running: ring.visible }
+    }
+
+    // ---- leaving ----
+    signal exitAll()
+    function leave() {
+        if (exiting) return
+        exiting = true
+        exitAll()
+        ringOut.start()
+        gone.start()
+    }
+    NumberAnimation { id: ringOut; target: ring; property: "opacity"; to: 0; duration: 300 }
+    Timer { id: gone; interval: 700; onTriggered: line.destroy() }
+
+    // ================= one row of the poster =================
+    component PosterRow: Item {
+        id: r
+        property var host: null        // the PosterLine (inline components can't see its id)
+        property string row: ""
+        property int order: 0
+        readonly property real size: r.host.layout === "plain" ? r.host.plainSize : r.host.sizeFor(row) * r.host.fillScale
+        readonly property real stroke: Math.max(3, size * 0.045)
+        width: r.host.layout === "plain" ? Math.min(r.host.blockW, glyphs.implicitWidth + stroke * 2) : r.host.blockW
+        height: size * (r.host.layout === "plain" ? 1.0 : 0.92)
+        opacity: 0
+        transform: Translate { id: shift; y: 34 }
+
+        Item {
+            id: art
+            anchors.fill: parent
+            layer.enabled: true
+            layer.smooth: true
+            // soft drop shadow
+            Text {
+                visible: r.host.outlined
+                x: r.stroke * 1.6 + r.offsetX; y: r.stroke * 1.6
+                text: r.row; font: glyphs.font; color: Qt.rgba(0, 0, 0, 0.35)
+            }
+            // thick outline: the word stamped in a ring of dark copies
+            Repeater {
+                model: r.host.outlined ? 12 : 0
+                Text {
+                    required property int index
+                    readonly property real a: index * Math.PI * 2 / 12
+                    x: r.offsetX + Math.cos(a) * r.stroke; y: Math.sin(a) * r.stroke
+                    text: r.row; font: glyphs.font; color: r.host.edge
+                }
+            }
+            Text {
+                id: glyphs
+                x: r.offsetX
+                text: r.row
+                font.family: Theme.posterFont
+                font.pixelSize: r.size
+                font.letterSpacing: r.host.layout === "plain" ? 0 : r.size * 0.01
+                color: r.host.fill
+            }
+        }
+        // centre rows that don't quite fill the width
+        readonly property real offsetX: r.host.layout === "plain" || r.host.leftAligned ? 0 : Math.max(0, (width - glyphs.implicitWidth) / 2)
+
+        Component.onCompleted: enter.start()
+        SequentialAnimation {
+            id: enter
+            PauseAnimation { duration: r.order * 110 }
+            ParallelAnimation {
+                NumberAnimation { target: r; property: "opacity"; to: 1; duration: 320; easing.type: Easing.OutCubic }
+                NumberAnimation { target: shift; property: "y"; to: 0; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
+            }
+        }
+        Connections {
+            target: line
+            function onExitAll() {
+                enter.stop()
+                outAnim.start()
+            }
+        }
+        ParallelAnimation {
+            id: outAnim
+            NumberAnimation { target: r; property: "opacity"; to: 0; duration: 280; easing.type: Easing.InCubic }
+            NumberAnimation { target: shift; property: "y"; to: -26; duration: 320; easing.type: Easing.InCubic }
+        }
+    }
+}
