@@ -89,7 +89,7 @@ When an alarm is ringing, press knob 1 or 2 to snooze it, or press knob 3 to sto
 
 Say "Hey Ori", or hold knob 3. Ori records until you stop talking.
 
-Ori handles music, volume, lights and scenes, alarms, timers, the time, the weather and your calendar ("what do I have today?", "am I free tomorrow?") straight away, without any AI. Anything else goes to the language model on the Hailo-10H AI HAT (hailo-ollama on port 8000, `llama3.2:3b`) for a short answer.
+Ori handles music, volume, lights and scenes, alarms, timers, the time, the weather and your calendar ("what do I have today?", "am I free tomorrow?") straight away, without any AI. Anything else goes to the language model on the Hailo-10H AI HAT (hailo-ollama on port 8000) for a one-sentence answer; Ori says "Hmm, let me think" while it works. It uses the fast `qwen2.5-instruct:1.5b` model; for smarter but slower answers set `ollama_model = "llama3.2:3b"` under `[voice]`.
 
 To keep only the commands, set `use_ai_fallback = false` under `[voice]`. To turn voice off entirely, set `enabled = false`.
 

@@ -95,7 +95,10 @@ DEFAULTS = {
         "piper_model": _pick(MODELS_DIR / "voices" / "en_US-lessac-medium.onnx", LEGACY / "voices" / "en_US-lessac-medium.onnx"),
         "pitch": 320,
         "ollama_url": "http://localhost:8000/api/chat",
-        "ollama_model": "llama3.2:3b",
+        # qwen2.5 1.5B answers about twice as fast as llama3.2 3B on the Hailo-10H.
+        "ollama_model": "qwen2.5-instruct:1.5b",
+        "ai_max_words": 45,          # longer answers take longer to write and to say
+        "thinking_sound": True,      # say "Hmm, let me think" while the AI works
         "use_ai_fallback": True,
     },
     "logging": {"debug": False},

@@ -39,7 +39,7 @@ log = logging.getLogger("voice")
 HERE = Path(__file__).resolve().parent.parent
 SYSTEM_PROMPT = (
     "You are Ori, a small, warm desk speaker made by Softline Studios. You are talking out loud, "
-    "so answer in one or two short, friendly sentences. No lists, no markdown, no emoji. "
+    "so answer in one short, friendly sentence (two at most). No lists, no markdown, no emoji. "
     "If you don't know something current (news, prices), say so briefly."
 )
 
@@ -113,7 +113,8 @@ class Voice:
         self.talk_now = threading.Event()
         self.cancelled = threading.Event()
         self.player = None
-        self.history = deque(maxlen=8)
+        self.history = deque(maxlen=4)   # a short memory keeps the AI quick
+        self._ai_shape = 0                 # which request shape the server accepted last time
         self.last_chat = 0.0
         self.noise = deque(maxlen=40)
 
@@ -299,18 +300,25 @@ class Voice:
             "model": self.cfg["ollama_model"],
             "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *self.history],
             "stream": False,
-            "options": {"temperature": 0.4, "num_predict": 90},
+            "options": {"temperature": 0.4, "num_predict": int(self.cfg.get("ai_max_words", 45) * 1.4)},
         }
+        if self.cfg.get("thinking_sound", True):
+            threading.Thread(target=self.tts.say, args=("Hmm, let me think.",), daemon=True).start()
+        started = time.monotonic()
         answer = None
         # If the server still says no, try simpler requests: no options, then no history.
         plain = {k: v for k, v in payload.items() if k != "options"}
         single = dict(plain, messages=[payload["messages"][0], payload["messages"][-1]])
-        for attempt in (payload, plain, single):
+        shapes = (payload, plain, single)
+        for i in range(self._ai_shape, len(shapes)):
+            attempt = shapes[i]
             try:
                 req = urllib.request.Request(self.cfg["ollama_url"], data=json.dumps(attempt).encode(),
                                              headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(req, timeout=float(self.cfg.get("ai_timeout", 120))) as resp:
                     answer = json.loads(resp.read())["message"]["content"].strip()
+                self._ai_shape = i
+                log.info("AI answered in %.1f s (%s)", time.monotonic() - started, self.cfg["ollama_model"])
                 break
             except urllib.error.HTTPError as exc:
                 detail = exc.read()[:200].decode("utf-8", "replace")

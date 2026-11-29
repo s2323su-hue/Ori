@@ -25,7 +25,10 @@ chaos = 1.0             # 0 = calm, 1 = playful, 1.5 = wild (knob 2 on the lyric
 
 [voice]
 enabled = true
-use_ai_fallback = true  # false = commands only, no Ollama questions
+use_ai_fallback = true  # false = commands only, no AI questions
+# ollama_model = "qwen2.5-instruct:1.5b"   # fast (default); "llama3.2:3b" is smarter but about twice as slow
+# ai_max_words = 45
+# thinking_sound = true                    # say "Hmm, let me think" while the AI works
 wake_threshold = 0.5
 
 [encoders]
