@@ -117,6 +117,10 @@ class AppService(QObject):
             return
         if self._kb is not None and self._kb.poll() is None:
             return
+        # The Pi's own keyboard (Squeekboard) pops up by itself when a text box is
+        # tapped; if it's running, don't start a second keyboard.
+        if subprocess.run(["pgrep", "-x", "squeekboard"], capture_output=True).returncode == 0:
+            return
         wv = shutil.which("wvkbd-mobintl") or shutil.which("wvkbd")
         if wv:
             args = [wv, "-L", str(int(self.cfg.get("keyboard_height", 300)))]
@@ -133,6 +137,8 @@ class AppService(QObject):
             log.warning("no on-screen keyboard installed (sudo apt install wvkbd)")
 
     def toggle_keyboard(self):
+        if subprocess.run(["pgrep", "-x", "squeekboard"], capture_output=True).returncode == 0:
+            return ""    # Squeekboard shows itself when you tap a text box
         if self._kb is None or self._kb.poll() is not None:
             self._kb = None
             self._keyboard(True, visible=True)
