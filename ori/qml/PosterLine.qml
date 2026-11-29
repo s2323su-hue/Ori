@@ -152,7 +152,7 @@ Item {
         gone.start()
     }
     NumberAnimation { id: ringOut; target: ring; property: "opacity"; to: 0; duration: 300 }
-    Timer { id: gone; interval: 700; onTriggered: line.destroy() }
+    Timer { id: gone; interval: 400; onTriggered: line.destroy() }
 
     // ================= one row of the poster =================
     component PosterRow: Item {
@@ -214,7 +214,8 @@ Item {
         Component.onCompleted: enter.start()
         SequentialAnimation {
             id: enter
-            PauseAnimation { duration: r.order * 110 }
+            // wait for the previous line to clear (Stage), then rows follow one another
+            PauseAnimation { duration: (r.host.collage ? 0 : 240) + r.order * 110 }
             ParallelAnimation {
                 NumberAnimation { target: r; property: "opacity"; to: 1; duration: 320; easing.type: Easing.OutCubic }
                 NumberAnimation { target: shift; property: "y"; to: 0; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
@@ -229,8 +230,8 @@ Item {
         }
         ParallelAnimation {
             id: outAnim
-            NumberAnimation { target: r; property: "opacity"; to: 0; duration: 280; easing.type: Easing.InCubic }
-            NumberAnimation { target: shift; property: "y"; to: -26; duration: 320; easing.type: Easing.InCubic }
+            NumberAnimation { target: r; property: "opacity"; to: 0; duration: 170; easing.type: Easing.InQuad }
+            NumberAnimation { target: shift; property: "y"; to: -40; duration: 200; easing.type: Easing.InQuad }
         }
     }
 }
