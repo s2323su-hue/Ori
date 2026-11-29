@@ -39,6 +39,8 @@ def _init_web_engine(log):
     if found and "--widevine-path" not in flags:
         flags += f" --widevine-path={found[0]}"
     flags += " --autoplay-policy=no-user-gesture-required"
+    # Use the Pi's GPU for drawing pages (it's often switched off by default on ARM).
+    flags += " --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy"
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags.strip()
     try:
         from PySide6.QtWebEngineQuick import QtWebEngineQuick
@@ -140,7 +142,10 @@ def main():
             spotify.pause()
     apps.changed.connect(on_app)
     bridge.set("appsStatus", {**apps.status(), "touchpad": bool(cfg["apps"].get("youtube_touchpad", False)),
-                              "swipe_px": int(cfg["apps"].get("swipe_px", 120))})
+                              "swipe_px": int(cfg["apps"].get("swipe_px", 120)),
+                              "max_width": int(cfg["apps"].get("max_width", 1280)),
+                              "max_height": int(cfg["apps"].get("max_height", 720)),
+                              "max_fps": int(cfg["apps"].get("max_fps", 30))})
 
     # ---------- knobs ----------
     step = int(cfg["encoders"].get("volume_step", 3))

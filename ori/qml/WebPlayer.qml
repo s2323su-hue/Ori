@@ -46,7 +46,43 @@ Item {
                 if (info.status === 3 && info.errorCode !== 0)      // 3 = load failed
                     ori.run("ui.toast", { text: "Couldn't load the page" })
             }
-            Component.onCompleted: { progress.view = view; player.view = view }
+            Component.onCompleted: {
+                progress.view = view; player.view = view
+                player.installScripts(view)
+            }
+        }
+    }
+
+    // ---------- keep video light enough for the Pi ----------
+    // The Pi 5 decodes YouTube's formats on the CPU. This tells the page that AV1,
+    // anything above 720p, and anything above 30 fps aren't supported, so YouTube
+    // picks a stream the Pi can play smoothly. Limits come from ori.toml [apps].
+    readonly property string videoCapScript: "(function(){if(window.__oriCap)return;window.__oriCap=true;" +
+        "var MW=" + (ori.appsStatus.max_width || 1280) + ",MH=" + (ori.appsStatus.max_height || 720) + ",MF=" + (ori.appsStatus.max_fps || 30) + ";" +
+        "function bad(t){t=String(t||'');if(/av01|av1/i.test(t))return true;" +
+        "var w=/width=(\\d+)/.exec(t),h=/height=(\\d+)/.exec(t),f=/framerate=(\\d+)/.exec(t);" +
+        "return (w&&+w[1]>MW)||(h&&+h[1]>MH)||(f&&+f[1]>MF);}" +
+        "if(window.MediaSource&&MediaSource.isTypeSupported){var o=MediaSource.isTypeSupported.bind(MediaSource);" +
+        "MediaSource.isTypeSupported=function(t){return bad(t)?false:o(t);};}" +
+        "var c=HTMLMediaElement.prototype.canPlayType;HTMLMediaElement.prototype.canPlayType=function(t){return bad(t)?'':c.call(this,t);};" +
+        "if(navigator.mediaCapabilities&&navigator.mediaCapabilities.decodingInfo){var d=navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);" +
+        "navigator.mediaCapabilities.decodingInfo=function(cfg){var v=cfg&&cfg.video;" +
+        "if(v&&(bad(v.contentType)||v.width>MW||v.height>MH||v.framerate>MF))return Promise.resolve({supported:false,smooth:false,powerEfficient:false});" +
+        "return d(cfg);};}})()"
+
+    // Install the page helpers so they run before YouTube's own code.
+    function installScripts(view) {
+        try {
+            var cap = WebEngine.script()
+            cap.name = "ori-video-cap"
+            cap.sourceCode = videoCapScript
+            cap.injectionPoint = WebEngineScript.DocumentCreation
+            cap.worldId = WebEngineScript.MainWorld
+            cap.runsOnSubFrames = true
+            view.userScripts.insert(cap)
+        } catch (e) {
+            console.warn("couldn't install video cap: " + e)
+            view.runJavaScript(videoCapScript)
         }
     }
 

@@ -59,6 +59,8 @@ Window {
     Item {
         id: pages
         anchors.fill: parent
+        // Nothing to see under a video app, so don't spend the Pi's power drawing it.
+        visible: !(ori.app !== "" && ori.appMode === "builtin")
 
         PageSlot { name: "clock";  ClockPage { id: clockPage; anchors.fill: parent } }
         PageSlot { name: "music";  MusicPage { id: musicPage; anchors.fill: parent } }
