@@ -104,6 +104,18 @@ Window {
     AlarmOverlay { anchors.fill: parent }
     PowerMenu { id: power; anchors.fill: parent }
 
+    // ---------- video apps ----------
+    // A full-screen Ori stays above new windows, so Ori steps aside while YouTube,
+    // Netflix or Disney+ is open, and comes back when the app closes (knob 1).
+    Timer { id: hideForApp; interval: 1200; onTriggered: if (ori.app !== "") win.hide() }
+    Connections {
+        target: ori
+        function onAppChanged() {
+            if (ori.app !== "") hideForApp.restart()
+            else { hideForApp.stop(); win.showFullScreen(); win.raise(); win.requestActivate() }
+        }
+    }
+
     // ---------- night dimming ----------
     // The screen has no hardware dimmer, so a black veil sits over everything.
     // A tap (or knob 1/2) lifts it for a little while; that first tap doesn't press anything.
