@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from ..core.config import DATA_DIR
+from ..core.config import DATA_DIR, STATE_DIR
 
 log = logging.getLogger("apps")
 
@@ -67,12 +67,15 @@ class AppService(QObject):
             "--force-device-scale-factor=" + str(self.cfg.get("zoom", 1.0)),
             "--touch-events=enabled",
         ]
+        cmd += self.cfg.get("extra_flags", [])    # e.g. ["--disable-gpu"] if the screen stays white
         ua = self.cfg.get("user_agent")
         if ua:   # some services are fussy about Linux on ARM
             cmd.append(f"--user-agent={ua}")
         log.info("opening %s", app)
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                     start_new_session=True)
+        logfile = open(STATE_DIR / "chromium.log", "w")   # Chromium's own messages, for troubleshooting
+        logfile.write(" ".join(cmd) + "\n\n"); logfile.flush()
+        self.proc = subprocess.Popen(cmd, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
+        logfile.close()
         self.current = app
         self.changed.emit(app)
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
