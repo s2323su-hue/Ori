@@ -80,6 +80,7 @@ DEFAULTS = {
         # Apps opened in full-screen Chromium instead of inside Ori. Netflix and Disney+
         # need "protected content" (Widevine), which only real Chromium has here.
         "chromium": ["netflix", "disney"],
+        "chromium_fullscreen": False,   # true hides the title bar but also covers the on-screen keyboard
     },
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3,
                  "clicks_per_step": 2},   # knobs 1 and 2: clicks needed per move (1 = most sensitive)

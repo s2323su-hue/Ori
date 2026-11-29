@@ -73,7 +73,7 @@ class AppService(QObject):
         cmd = [
             self.browser,
             f"--app={url}",
-            "--start-fullscreen",
+            "--start-fullscreen" if self.cfg.get("chromium_fullscreen", False) else "--start-maximized",
             f"--user-data-dir={self.profile}",
             "--ozone-platform=wayland",
             "--enable-features=UseOzonePlatform",
@@ -148,7 +148,7 @@ class AppService(QObject):
             return "Chromium isn't installed. Run: sudo apt install chromium"
         self.close()
         self.signin_profile.mkdir(parents=True, exist_ok=True)
-        cmd = [self.browser, f"--app={SIGNIN_URL}", "--start-fullscreen",
+        cmd = [self.browser, f"--app={SIGNIN_URL}", "--start-maximized",
                f"--user-data-dir={self.signin_profile}",
                "--password-store=basic",                 # cookies readable by Ori afterwards
                "--ozone-platform=wayland", "--enable-features=UseOzonePlatform",
