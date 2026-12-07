@@ -19,6 +19,7 @@ from .services.alarms import AlarmService
 from .services.apps import AppService
 from .services.calendar import CalendarService
 from .services.tasks import TasksService
+from .services.share import ShareServer
 from .services.encoders import EncoderService
 from .services.lyrics import LyricsService
 from .services.spotify import SpotifyService
@@ -101,6 +102,7 @@ def main():
     weather = WeatherService(cfg["location"], net)
     calendar = CalendarService(cfg["calendar"], net)
     tasks = TasksService(cfg["tasks"], net)
+    share = ShareServer(cfg["share"], bridge)   # noqa: F841 (keeps the server alive)
     rooms = TuyaService(cfg["tuya"], net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))

@@ -66,6 +66,8 @@ DEFAULTS = {
         "calendars": [],
         "hide": [],
     },
+    # Share the Focus timer and today's garden on your Wi-Fi (for the Art Matrix "Ori Garden").
+    "share": {"enabled": True, "port": 8790},
     "tasks": {
         "enabled": True,
         # The old app's Notion settings (token + database id); moved to keys/ when it's retired.

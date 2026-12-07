@@ -57,9 +57,12 @@ Item {
         }
     }
     // Let the clock page show a running round.
+    // Also shared with the Art Matrix (seed = this round's tree, so it grows the same one).
     function publish() {
-        ori.set_focus({ running: running, mode: mode, name: names[mode], endsAt: endsAt, leftMs: leftMs })
+        ori.set_focus({ running: running, mode: mode, name: names[mode], endsAt: endsAt, leftMs: leftMs,
+                        totalMs: totalMs, seed: treeSeed })
     }
+    Component.onCompleted: publish()
 
     // knob 2: turn = minutes (when stopped), press = start / pause
     function knob(kind, dir) {
@@ -83,6 +86,7 @@ Item {
         function onFocusCommand(action) {
             if (action === "start") page.start()
             else if (action === "pause") page.pause()
+            else if (action === "toggle") page.toggle()
             else if (action === "stop") page.reset()
             else if (action === "break") { page.setMode("short"); page.start() }
             else if (action === "garden") page.showGarden = true
