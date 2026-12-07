@@ -20,7 +20,7 @@ Item {
     readonly property var todayTrees: (ori.garden && ori.garden.date === Qt.formatDate(new Date(), "yyyy-MM-dd")) ? (ori.garden.trees || []) : []
     readonly property int done: todayTrees.length
     property bool showGarden: false
-    Component.onCompleted: ori.today_garden()
+    Component.onCompleted: { ori.today_garden(); publish() }
     property int inCycle: 0                 // focus rounds since the last long break (0-3)
     readonly property real totalMs: minutes * 60000
     readonly property real progress: 1 - leftMs / Math.max(1, totalMs)
@@ -62,7 +62,6 @@ Item {
         ori.set_focus({ running: running, mode: mode, name: names[mode], endsAt: endsAt, leftMs: leftMs,
                         totalMs: totalMs, seed: treeSeed })
     }
-    Component.onCompleted: publish()
 
     // knob 2: turn = minutes (when stopped), press = start / pause
     function knob(kind, dir) {
