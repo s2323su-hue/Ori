@@ -6,16 +6,16 @@ import "."
 // press = refresh. Data: ori.buses (services/buses.py).
 Item {
     id: page
-    readonly property var data: ori.buses || ({})
-    readonly property var places: data.places || []
-    readonly property var services: data.services || []
+    readonly property var busData: ori.buses || ({})
+    readonly property var places: busData.places || []
+    readonly property var services: busData.services || []
     readonly property var hero: services.length ? services[0] : null
-    readonly property var place: places.length ? places[data.current || 0] : null
+    readonly property var place: places.length ? places[busData.current || 0] : null
     readonly property color accent: Theme.digits[0]
 
     function knob(kind, dir) {
         if (kind === "turn" && places.length)
-            ori.run("bus.select", { index: ((data.current || 0) + dir + places.length) % places.length })
+            ori.run("bus.select", { index: ((busData.current || 0) + dir + places.length) % places.length })
         else if (kind === "press") ori.run("bus.refresh", {})
     }
     function etaText(m) { return m === 0 ? "Arr" : m + " min" }
@@ -40,9 +40,9 @@ Item {
     }
     Text {
         anchors.right: parent.right; anchors.rightMargin: 64; y: 62
-        text: page.data.status === "offline" ? "Offline"
-            : page.data.status === "error" ? "Can't reach LTA, retrying"
-            : page.data.updated >= 0 ? "Updated " + page.data.updated + " s ago" : ""
+        text: page.busData.status === "offline" ? "Offline"
+            : page.busData.status === "error" ? "Can't reach LTA, retrying"
+            : page.busData.updated >= 0 ? "Updated " + page.busData.updated + " s ago" : ""
         font.family: Theme.uiFont; font.pixelSize: 17; color: Theme.muted
     }
 
@@ -55,26 +55,26 @@ Item {
                 id: chip
                 required property var modelData
                 required property int index
-                readonly property bool on: index === (page.data.current || 0)
+                readonly property bool picked: index === (page.busData.current || 0)
                 width: chipRow.implicitWidth + 30; height: 60
                 scale: chipMa.pressed ? 0.96 : 1
                 Behavior on scale { NumberAnimation { duration: 140 } }
-                Glass { anchors.fill: parent; radius: 30; fill: chip.on ? Theme.onTile : Theme.glass; shadow: chip.on || !Theme.dark }
+                Glass { anchors.fill: parent; radius: 30; fill: chip.picked ? Theme.onTile : Theme.glass; shadow: chip.picked || !Theme.dark }
                 Row {
                     id: chipRow
                     x: 8; anchors.verticalCenter: parent.verticalCenter; spacing: 12
                     Rectangle {
                         width: 44; height: 44; radius: 22
-                        color: chip.on ? page.accent : (Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06))
+                        color: chip.picked ? page.accent : (Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06))
                         Glyph { anchors.centerIn: parent; width: 22; height: 22; kind: chip.modelData.icon
-                                ink: chip.on ? "#ffffff" : Theme.ink }
+                                ink: chip.picked ? "#ffffff" : Theme.ink }
                     }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
                         Text { text: chip.modelData.name; font.family: Theme.uiFont; font.pixelSize: 17; font.weight: Font.Bold
-                               color: chip.on ? Theme.onTileInk : Theme.ink }
+                               color: chip.picked ? Theme.onTileInk : Theme.ink }
                         Text { text: chip.modelData.soon || "…"; font.family: Theme.uiFont; font.pixelSize: 14
-                               color: chip.on ? "#5d5b66" : Theme.muted }
+                               color: chip.picked ? "#5d5b66" : Theme.muted }
                     }
                 }
                 MouseArea { id: chipMa; anchors.fill: parent; onClicked: ori.run("bus.select", { index: chip.index }) }
@@ -86,17 +86,17 @@ Item {
     Column {
         anchors.centerIn: parent
         spacing: 12
-        visible: ["no_places", "no_key", "bad_key"].indexOf(page.data.status) >= 0
+        visible: ["no_places", "no_key", "bad_key"].indexOf(page.busData.status) >= 0
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: page.data.status === "no_places" ? "Add your bus stops"
-                : page.data.status === "no_key" ? "Add your LTA key" : "LTA didn't accept the key"
+            text: page.busData.status === "no_places" ? "Add your bus stops"
+                : page.busData.status === "no_key" ? "Add your LTA key" : "LTA didn't accept the key"
             font.family: Theme.serifFont; font.italic: true; font.pixelSize: 46; color: Theme.ink
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             horizontalAlignment: Text.AlignHCenter
-            text: page.data.status === "no_places"
+            text: page.busData.status === "no_places"
                 ? "In ~/.config/ori/ori.toml add a [[buses.places]] for each place:\nname = \"Home\", stop = \"83139\", walk = 4"
                 : "Put LTA_KEY=... in ~/.config/ori/keys/lta.env\n(free from datamall.lta.gov.sg), then restart Ori."
             font.family: Theme.uiFont; font.pixelSize: 19; color: Theme.muted; lineHeight: 1.2
@@ -123,7 +123,7 @@ Item {
                        text: page.hero && page.hero.to ? "to " + page.hero.to : "Next bus"
                        font.family: Theme.uiFont; font.pixelSize: 22; font.weight: Font.Bold; color: Theme.ink }
                 Text { width: parent.width; elide: Text.ElideRight
-                       text: (page.data.stopName || "Stop") + " · " + (page.data.stopCode || "")
+                       text: (page.busData.stopName || "Stop") + " · " + (page.busData.stopCode || "")
                        font.family: Theme.uiFont; font.pixelSize: 16; color: Theme.muted }
             }
         }
