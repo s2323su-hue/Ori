@@ -60,7 +60,7 @@ screen {"mode": "dark"|"light"|"night"|"day"|"glass"|"bubble"} - glass = Liquid 
 bass {"change": "more"|"less"|"on"|"off"} - the music equaliser
 chat {"say": one short, warm sentence} - ONLY for general questions and small talk none of the skills above can answer
 
-Never make up the user's plans, tasks, alarms or music: use the skill. If they want a song idea, pick a real one and use music_play.
+Never make up the user's plans, tasks, alarms or music: use the skill. Use what you know about the user and earlier conversations (below) to answer questions like "what did we talk about yesterday" or "when is my exam". If they want a song idea, pick a real one and use music_play.
 Examples:
 what's my plan for tomorrow -> {"skill": "calendar", "day": "tomorrow"}
 am I doing anything on friday -> {"skill": "calendar", "day": "friday"}
@@ -180,7 +180,17 @@ class Voice:
         self.talk_now = threading.Event()
         self.cancelled = threading.Event()
         self.player = None
-        self.history = deque(maxlen=4)   # a short memory keeps the AI quick
+        self.history = deque(maxlen=4)   # (old; kept for compatibility)
+        from .memory import Memory
+        self.memory = Memory(self.cfg.get("memory", {}) if isinstance(self.cfg.get("memory"), dict) else {})
+        def _diary_loop():
+            while True:
+                time.sleep(600)
+                try:
+                    self.memory.new_session_if_idle(self._complete)
+                except Exception as exc:
+                    log.info("memory check failed: %s", exc)
+        threading.Thread(target=_diary_loop, name="memory", daemon=True).start()
         self._ai_shape = 0                 # which request shape the server accepted last time
         self.last_chat = 0.0
         self.noise = deque(maxlen=40)          # last ~3 s of mic levels
@@ -404,6 +414,8 @@ class Voice:
             reply, keep_listening = self.respond(text)
             if self.cancelled.is_set():
                 break
+            if reply:
+                self.memory.add_turn(text, reply)
             reply = self._address(reply)
             if reply:
                 self.state("speaking", heard=text, reply=reply)
@@ -578,6 +590,13 @@ class Voice:
             name, args = hit
             if name == "noop":
                 return "", False
+            if name.startswith("memory."):
+                m = self.memory
+                say = {"memory.add": lambda: m.remember(args.get("text", "")),
+                       "memory.forget": lambda: m.forget(args.get("text", "")),
+                       "memory.list": m.what_i_know,
+                       "memory.clear": m.forget_everything}[name]()
+                return say, False
             if name == "voice.next":
                 return self.tts.next_voice(args.get("name")), False
             if name == "voice.keep":
@@ -731,13 +750,13 @@ class Voice:
         return res.get("say") == "Okay."
 
     def ask_ai(self, text):
-        if time.monotonic() - self.last_chat > 180:
-            self.history.clear()
-        self.last_chat = time.monotonic()
-        self.history.append({"role": "user", "content": text})
+        self.memory.new_session_if_idle(self._complete)   # a long gap: file the last chat in the diary
+        local_only = str(self.cfg.get("ai_provider", "openai")) != "openai"
         system = ((ROUTER_PROMPT if self.cfg.get("ai_actions", True) else SYSTEM_PROMPT)
-                  + (f'\nWhen chatting, sometimes call the user "{self.cfg["call_me"]}".' if self.cfg.get("call_me") else ""))
-        messages = [{"role": "system", "content": system}, *self.history]
+                  + (f'\nWhen chatting, sometimes call the user "{self.cfg["call_me"]}".' if self.cfg.get("call_me") else "")
+                  + "\n\n" + self.memory.context(small=local_only))
+        messages = [{"role": "system", "content": system}, *self.memory.conversation(),
+                    {"role": "user", "content": text}]
         thinking = None
         if self.cfg.get("thinking_sound", True):
             # Only say "One moment" if the answer is actually slow.
@@ -745,22 +764,23 @@ class Voice:
             thinking.daemon = True
             thinking.start()
         started = time.monotonic()
-        answer, used = None, ""
+        answer, used = self._complete(messages, with_name=True)
+        if thinking is not None:
+            thinking.cancel()
+        if answer is None:
+            return '{"say": "Sorry, my thinking brain isn\'t answering right now."}'
+        log.info("AI answered in %.1f s (%s)", time.monotonic() - started,
+                 self.cfg.get("openai_model") if used == "openai" else self.cfg["ollama_model"])
+        return answer
+
+    def _complete(self, messages, with_name=False):
+        """ChatGPT first (if set up), then the AI on the Pi. Returns the text (or None)."""
         order = ["openai", "local"] if str(self.cfg.get("ai_provider", "openai")) == "openai" else ["local"]
         for provider in order:
             answer = self._ask_openai(messages) if provider == "openai" else self._ask_local(messages)
             if answer is not None:
-                used = provider
-                break
-        if thinking is not None:
-            thinking.cancel()
-        if answer is None:
-            self.history.pop()
-            return '{"say": "Sorry, my thinking brain isn\'t answering right now."}'
-        log.info("AI answered in %.1f s (%s)", time.monotonic() - started,
-                 self.cfg.get("openai_model") if used == "openai" else self.cfg["ollama_model"])
-        self.history.append({"role": "assistant", "content": answer})
-        return answer
+                return (answer, provider) if with_name else answer
+        return (None, "") if with_name else None
 
     # ---------- ChatGPT (OpenAI API) ----------
     def _openai_key(self):

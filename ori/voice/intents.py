@@ -293,6 +293,25 @@ def _(m, t): return "date.today", {}
 @rule(r"weather|temperature|is it (going to )?rain|how hot")
 def _(m, t): return "weather.now", {}
 
+# ---------- memory ----------
+@rule(r"^(?:can you |please |could you )?remember to (.+)$")
+def _(m, t): return "tasks.add", {"name": m.group(1), "due": ""}      # "remember to buy milk" is a to-do
+
+@rule(r"^(?:can you |please |could you )?(?:remember|note|keep in mind|don'?t forget) (?:that )?(.+)$")
+def _(m, t):
+    if re.search(r"\bmy voice\b", m.group(1)):
+        return None
+    return "memory.add", {"text": m.group(1)}
+
+@rule(r"what do you (?:remember|know)(?: about me)?|what have you (?:remembered|learned) about me|what('?s| is) in your memory")
+def _(m, t): return "memory.list", {}
+
+@rule(r"^(?:please )?(?:forget everything|forget all of it|wipe your memory|clear your memory|reset your memory)")
+def _(m, t): return "memory.clear", {}
+
+@rule(r"^(?:please )?forget (?:that |about )?(?!my voice)(.+)$")
+def _(m, t): return "memory.forget", {"text": m.group(1)}
+
 # ---------- buses ----------
 @rule(r"\b(when'?s|when is|where'?s|what time is|how long (till|until|for)|next)\b.*\bbus\b|\bbus (times?|timing)\b|\bmy bus\b")
 def _(m, t):

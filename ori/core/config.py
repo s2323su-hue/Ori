@@ -128,6 +128,9 @@ DEFAULTS = {
         "busy_room_boost": 0.2,      # how much clearer "Hey Ori" must be while a TV or music is on
         "ignore_background": True,   # after a false wake-up, stay quiet instead of answering the TV
         "mic_source": "ori_aec_mic",
+        # Memory (~/.local/share/ori/memory.json): the conversation so far, lasting facts
+        # about you, and a diary of past chats. learn = let the AI pick facts out by itself.
+        "memory": {"learn": True, "session_gap": 30, "conversation_turns": 10, "max_facts": 80, "max_diary": 60},
         "echo_cancel": True,
         "eq": True,                  # bass-heavy equaliser for music (not Ori's voice)
         "eq_bass": 8,                # dB of bass boost to start with; "more/less bass" changes it
