@@ -29,7 +29,8 @@ Item {
     }
     Text {
         anchors.right: parent.right; anchors.rightMargin: 64; y: 66
-        text: ({ offline: "Offline", error: "Can't reach Tuya — retrying", loading: "Loading…" })[ori.roomsStatus] || ""
+        text: ({ offline: "Offline", error: "Can't reach your smart home — retrying", loading: "Loading…",
+                 not_configured: "Home Assistant isn't set up yet" })[ori.roomsStatus] || ""
         font.family: Theme.uiFont; font.pixelSize: 20; color: Theme.muted
     }
 
@@ -85,7 +86,7 @@ Item {
     Text {
         anchors.centerIn: grid
         visible: ori.devices.length === 0 && ori.roomsStatus !== "loading"
-        text: "No devices yet.\nCheck tuya/devices.json and the Tuya keys."
+        text: "No devices yet.\nCheck tuya/devices.json and the your smart home keys."
         horizontalAlignment: Text.AlignHCenter
         font.family: Theme.uiFont; font.pixelSize: 24; color: Theme.muted
     }
