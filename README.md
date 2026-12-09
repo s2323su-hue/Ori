@@ -96,7 +96,8 @@ There are ten pages: **Clock · Music · Lyrics · Rooms · Buses · Watch · Ca
 **Art Matrix (Ori Garden).** Ori shares the Focus timer and today's garden on your Wi-Fi at `http://<pi-address>:8790/focus`, so the Pimoroni Art Matrix's **Ori Garden** plugin can show your trees, grow this round's tree (same seed) and start, pause or stop a round from its buttons. Only the Focus timer and garden are shared, and only toggle, start, pause and stop are accepted. Set `enabled = false` or another `port` under `[share]`.
 
 **Liquid Glass and wallpaper.** Ori has a wallpaper behind every page, and every glass panel, tile and the dock frost it like Apple's Liquid Glass: a blurred patch of the picture behind each one, a light-catching rim (bright top-left, faint bottom-right) and a soft sheen. The wallpaper is blurred once and shared, so it stays smooth on the Pi. Choose it with `wallpaper` under `[display]` or by voice ("change the wallpaper", "album wallpaper", "forest background", "wallpaper off"):
-- `auto` (default): the album art, blurred, while music plays; otherwise your photo; otherwise the forest.
+- `auto` (default): the album art, blurred, while music plays; otherwise your photo; otherwise soft.
+- `soft`: big, blurred glows in your clock palette's colours, like Apple's abstract wallpapers; they drift a little once a minute.
 - `album`, `forest` (four illustrated scenes that follow the time of day), `photo` (put yours at `~/.local/share/ori/wallpaper.jpg`), or `off` (plain, as before).
 
 The **glass** clock palette (swipe through the palettes on the clock, or say "glass clock") turns the digits into frosted glass: each digit is a window onto the blurred wallpaper with a bevelled edge and a milky tint, and still floats and pops. It needs a wallpaper; without one the digits just turn blue.

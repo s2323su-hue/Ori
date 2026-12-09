@@ -3,8 +3,9 @@ import QtQuick.Effects
 import "."
 
 // The wallpaper behind every page, for Liquid Glass.
-//   ori.wallpaper: off | forest | album | photo | auto
-//   auto  = the album art while music plays, otherwise your photo, otherwise the forest.
+//   ori.wallpaper: off | soft | forest | album | photo | auto
+//   soft  = big, blurred glows of your clock palette's colours (Apple-style abstract)
+//   auto  = the album art while music plays, otherwise your photo, otherwise soft.
 // The picture is drawn sharp at the back with a soft veil over it (so text stays readable),
 // and blurred ONCE into `frosted`, which every glass panel and the glass digits sample.
 // Loaded through a Loader in Main.qml, so a problem here can't stop Ori starting.
@@ -27,13 +28,15 @@ Item {
         if (mode === "album") return art || ""
         if (mode === "photo") return ori.wallpaperPhoto || ""
         if (mode === "forest") return forestUrl
-        return art || ori.wallpaperPhoto || forestUrl            // auto
+        if (mode === "soft") return "soft"
+        return art || ori.wallpaperPhoto || "soft"                 // auto
     }
     readonly property bool isArt: picture !== "" && picture === art
-    readonly property bool showing: picture !== "" && (shown.status === Image.Ready || other.status === Image.Ready)
+    readonly property bool isSoft: picture === "soft"
+    readonly property bool showing: isSoft || (picture !== "" && (shown.status === Image.Ready || other.status === Image.Ready))
 
     Component.onCompleted: {
-        shown.source = picture        // the first picture (later ones arrive through onPictureChanged)
+        if (!isSoft) shown.source = picture   // the first picture (later ones arrive through onPictureChanged)
         Theme.backdrop = frosted
         Theme.wallOn = Qt.binding(function() { return wall.showing })
     }
@@ -41,7 +44,7 @@ Item {
 
     // Two images that cross-fade when the picture changes (song, time of day).
     property bool flip: false
-    onPictureChanged: { flip = !flip; (flip ? other : shown).source = picture }
+    onPictureChanged: { if (isSoft) return; flip = !flip; (flip ? other : shown).source = picture }
     Item {
         id: sharp
         anchors.fill: parent
@@ -52,7 +55,7 @@ Item {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true; cache: true
             sourceSize.width: 1280; sourceSize.height: 800
-            opacity: !wall.flip && status === Image.Ready ? 1 : 0
+            opacity: !wall.isSoft && !wall.flip && status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 1200; easing.type: Easing.InOutQuad } }
         }
         Image {
@@ -61,8 +64,38 @@ Item {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true; cache: true
             sourceSize.width: 1280; sourceSize.height: 800
-            opacity: wall.flip && status === Image.Ready ? 1 : 0
+            opacity: !wall.isSoft && wall.flip && status === Image.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 1200; easing.type: Easing.InOutQuad } }
+        }
+
+        // Soft: a calm base and four big glows in the clock palette's colours. They drift to
+        // new spots once a minute over a few seconds (still the rest of the time, so the
+        // Pi isn't re-blurring every frame).
+        Rectangle {
+            id: softLayer
+            anchors.fill: parent
+            opacity: wall.isSoft ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 1200 } }
+            color: Theme.dark ? "#0b0d14" : "#eef1f6"
+            property int seed: 0
+            Timer { interval: 60000; repeat: true; running: wall.isSoft; onTriggered: softLayer.seed++ }
+            Repeater {
+                model: 4
+                Rectangle {
+                    required property int index
+                    readonly property var spots: [[0.12, 0.18], [0.78, 0.12], [0.22, 0.82], [0.86, 0.74],
+                                                  [0.50, 0.45], [0.05, 0.55], [0.62, 0.92], [0.95, 0.35]]
+                    readonly property var spot: spots[(index * 2 + softLayer.seed) % spots.length]
+                    width: softLayer.width * (index % 2 ? 0.62 : 0.78); height: width; radius: width / 2
+                    x: softLayer.width * spot[0] - width / 2
+                    y: softLayer.height * spot[1] - height / 2
+                    color: Theme.digits[index]
+                    opacity: Theme.dark ? 0.55 : 0.45
+                    Behavior on x { NumberAnimation { duration: 6000; easing.type: Easing.InOutSine } }
+                    Behavior on y { NumberAnimation { duration: 6000; easing.type: Easing.InOutSine } }
+                    Behavior on color { ColorAnimation { duration: 1500 } }
+                }
+            }
         }
     }
 
@@ -72,7 +105,7 @@ Item {
         anchors.fill: parent
         visible: wall.picture !== ""
         source: sharp
-        blurEnabled: wall.isArt
+        blurEnabled: wall.isArt || wall.isSoft
         blur: 1.0
         blurMax: 64
         saturation: wall.isArt ? 0.25 : 0.0
@@ -80,7 +113,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         visible: wall.picture !== ""
-        color: Theme.red ? Qt.rgba(0, 0, 0, 0.82) : Theme.dark ? Qt.rgba(0, 0, 0, 0.38) : Qt.rgba(1, 1, 1, 0.30)
+        color: Theme.red ? Qt.rgba(0, 0, 0, 0.82)
+             : wall.isSoft ? (Theme.dark ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(1, 1, 1, 0.12))
+             : Theme.dark ? Qt.rgba(0, 0, 0, 0.38) : Qt.rgba(1, 1, 1, 0.30)
         Behavior on color { ColorAnimation { duration: 600 } }
     }
 

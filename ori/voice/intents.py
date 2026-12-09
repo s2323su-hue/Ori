@@ -161,7 +161,7 @@ def _(m, t): return "music.shuffle", {"on": "on" in (m.group(2) or m.group(4))}
 def _(m, t):
     if re.search(r"\b(change|next|switch|another|different)\b", t):
         return "ui.wallpaper", {"mode": "next"}
-    for word, mode in (("album", "album"), ("music", "album"), ("song", "album"), ("forest", "forest"),
+    for word, mode in (("soft", "soft"), ("colour", "soft"), ("color", "soft"), ("gradient", "soft"), ("album", "album"), ("music", "album"), ("song", "album"), ("forest", "forest"),
                        ("photo", "photo"), ("picture", "photo"), ("off", "off"), ("no ", "off"), ("plain", "off"), ("auto", "auto")):
         if word in t:
             return "ui.wallpaper", {"mode": mode}
