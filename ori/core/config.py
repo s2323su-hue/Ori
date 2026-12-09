@@ -74,6 +74,17 @@ DEFAULTS = {
         "notion_file": _pick(KEYS_DIR / "notion.json", LEGACY / "config" / "ori_notion.json"),
         "poll_seconds": 60,
     },
+    # Which smart-home system the Rooms page and "lights off" use: "homeassistant" or "tuya".
+    # "auto": Home Assistant once its token is set up, otherwise Tuya.
+    "rooms": {"provider": "auto"},
+    "homeassistant": {
+        "enabled": True,
+        "env_file": KEYS_DIR / "homeassistant.env",   # HA_URL=..., HA_TOKEN=...
+        "url": "",                # or set here instead of the env file
+        "entities": [],           # only these (e.g. ["light.desk_strip"]); empty = all lights, switches, fans, air-con
+        "exclude": [],            # hide these entity ids (and scenes/scripts)
+        "poll_seconds": 4,
+    },
     "tuya": {
         "enabled": True,
         "env_file": _pick(KEYS_DIR / "tuya.env", LEGACY / "tuya" / ".env"),

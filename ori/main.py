@@ -24,6 +24,7 @@ from .services.encoders import EncoderService
 from .services.lyrics import LyricsService
 from .services.spotify import SpotifyService
 from .services.tuya import TuyaService
+from .services.homeassistant import HomeAssistantService
 from .services.volume import VolumeService
 from .services.weather import WeatherService
 
@@ -52,6 +53,21 @@ def _init_web_engine(log):
     except Exception as exc:
         log.warning("built-in web player unavailable (%s); video apps will use Chromium", exc)
         return False
+
+
+def make_rooms(cfg, net):
+    """Home Assistant or Tuya, per [rooms] provider (auto: Home Assistant once it's set up)."""
+    from .core.config import read_env_file
+    provider = str(cfg["rooms"].get("provider", "auto")).lower()
+    if provider == "auto":
+        ha = cfg["homeassistant"]
+        has_token = bool(ha.get("token") or read_env_file(ha["env_file"]).get("HA_TOKEN"))
+        provider = "homeassistant" if has_token else "tuya"
+    import logging
+    logging.getLogger("ori").info("rooms: using %s", provider)
+    if provider == "homeassistant":
+        return HomeAssistantService(cfg["homeassistant"], net)
+    return TuyaService(cfg["tuya"], net)
 
 
 def main():
@@ -103,7 +119,7 @@ def main():
     calendar = CalendarService(cfg["calendar"], net)
     tasks = TasksService(cfg["tasks"], net)
     share = ShareServer(cfg["share"], bridge)   # noqa: F841 (keeps the server alive)
-    rooms = TuyaService(cfg["tuya"], net)
+    rooms = make_rooms(cfg, net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))
     if int(cfg["audio"].get("start_volume", 0) or 0) > 0:
