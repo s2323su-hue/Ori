@@ -86,7 +86,7 @@ Item {
     Text {
         anchors.centerIn: grid
         visible: ori.devices.length === 0 && ori.roomsStatus !== "loading"
-        text: "No devices yet.\nCheck tuya/devices.json and the your smart home keys."
+        text: "No devices yet.\nCheck ~/.config/ori/keys/homeassistant.env (HA_URL, HA_TOKEN)."
         horizontalAlignment: Text.AlignHCenter
         font.family: Theme.uiFont; font.pixelSize: 24; color: Theme.muted
     }
