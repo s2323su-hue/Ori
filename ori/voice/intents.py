@@ -156,6 +156,10 @@ def _(m, t):
 @rule(r"^(turn )?shuffle (on|off)$|^(turn )?(on|off) shuffle$")
 def _(m, t): return "music.shuffle", {"on": "on" in (m.group(2) or m.group(4))}
 
+# ---------- app view ----------
+@rule(r"\b(show|open)( me)?( all)?( the| my)? apps\b|\bapp (view|grid|list|library)\b|\ball apps\b")
+def _(m, t): return "ui.apps", {}
+
 # ---------- wallpaper (Liquid Glass) ----------
 @rule(r"\b(wallpaper|background)\b")
 def _(m, t):

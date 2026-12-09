@@ -418,6 +418,7 @@ def main():
         bridge.set("style", mode)
         return "Liquid Glass theme." if mode == "glass" else "Bubble theme."
     r("ui.style", style)
+    r("ui.apps", lambda: bridge.showApps.emit() or "")
     styles = ["stage", "collage", "playful", "type"]
 
     def lyrics_style(name="next"):

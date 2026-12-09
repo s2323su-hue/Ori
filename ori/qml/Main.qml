@@ -39,11 +39,15 @@ Window {
         function onPageChanged() { win.poke() }
         function onKnob(knob, kind, dir) {
             if (knob === 1 && kind === "turn") win.stepPage(dir)
-            else if (knob === 1 && kind === "press") { ori.go("clock"); win.poke() }
+            else if (knob === 1 && kind === "press") {
+                if (appsLoader.item && appsLoader.item.open) appsLoader.item.open = false
+                else { ori.go("clock"); win.poke() }
+            }
             else if (knob === 2) { var p = win.pageItem(ori.page); if (p && p.knob) p.knob(kind, dir) }
         }
         function onToast(text) { toast.show(text) }
         function onPowerMenu() { power.open = true }
+        function onShowApps() { if (appsLoader.item) appsLoader.item.open = !appsLoader.item.open }
     }
 
     component PageSlot: Item {
@@ -111,9 +115,23 @@ Window {
         Behavior on anchors.bottomMargin { NumberAnimation { duration: 420; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
         Behavior on opacity { NumberAnimation { duration: 300 } }
         onPicked: function(name) { ori.go(name); win.poke() }
+        onAppsTapped: { if (appsLoader.item) appsLoader.item.open = true; win.poke() }
     }
 
     VolumePill { anchors.horizontalCenter: parent.horizontalCenter; y: 22 }
+    // App view: every page as an icon. Loaded by name, so it can't stop Ori starting.
+    Loader {
+        id: appsLoader
+        anchors.fill: parent
+        z: 30
+        source: "AppGrid.qml"
+        onLoaded: item.pages = Qt.binding(function() { return win.pageOrder })
+        Connections {
+            target: appsLoader.item
+            ignoreUnknownSignals: true
+            function onPicked(name) { ori.go(name); win.poke() }
+        }
+    }
     Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; y: 22 }
     VoiceOverlay { anchors.fill: parent }
     AlarmOverlay { anchors.fill: parent }

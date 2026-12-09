@@ -7,7 +7,8 @@ Item {
     property var pages: []
     readonly property var labels: ({ clock: "Clock", music: "Music", lyrics: "Lyrics", rooms: "Rooms", watch: "Watch", calendar: "Calendar", tasks: "Tasks", buses: "Buses", alarms: "Alarms", focus: "Focus" })
     signal picked(string name)
-    width: row.width + 16
+    signal appsTapped()
+    width: row.width + 16 + appsBtn.width + 6
     height: 68
 
     Glass { anchors.fill: parent; radius: height / 2 }
@@ -27,9 +28,25 @@ Item {
         Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
     }
 
+    // App view button (a little grid of dots).
+    Item {
+        id: appsBtn
+        x: 8; width: 52; height: 52
+        anchors.verticalCenter: parent.verticalCenter
+        Rectangle {
+            anchors.fill: parent; radius: 26
+            color: appsMa.pressed ? (Theme.dark ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.08)) : "transparent"
+        }
+        Grid {
+            anchors.centerIn: parent; columns: 3; spacing: 4
+            Repeater { model: 9; Rectangle { width: 5; height: 5; radius: 2.5; color: Theme.ink; opacity: 0.8 } }
+        }
+        MouseArea { id: appsMa; anchors.fill: parent; onClicked: dock.appsTapped() }
+    }
+
     Row {
         id: row
-        x: 8
+        x: appsBtn.x + appsBtn.width + 6
         anchors.verticalCenter: parent.verticalCenter
         Repeater {
             id: rep

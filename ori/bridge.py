@@ -131,6 +131,7 @@ class Bridge(QObject):
     volumeTouched = Signal()            # show the volume pill
     toast = Signal(str)                 # small message at the top
     powerMenu = Signal()
+    showApps = Signal()                 # open/close the app view
 
     clockWeightChanged = Signal()
     clockWeight = _prop(float, "_clockWeight", clockWeightChanged)
