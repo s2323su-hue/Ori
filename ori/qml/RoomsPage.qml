@@ -4,7 +4,7 @@ import "."
 Item {
     id: page
     property int focusIndex: 0
-    readonly property var lights: ori.devices.filter(function(d) { return d.category === "dd" })
+    readonly property var lights: ori.devices.filter(function(d) { return d.category === "dd" || d.category === "light" })
 
     // knob 2: turn = brightness of all lights, press = all lights on/off
     function knob(kind, dir) {
@@ -28,15 +28,15 @@ Item {
         font.family: Theme.uiFont; font.pixelSize: 54; font.weight: Font.Black; color: Theme.ink
     }
     Text {
-        anchors.right: parent.right; anchors.rightMargin: 64; y: 66
+        x: 66; y: 118
         text: ({ offline: "Offline", error: "Can't reach your smart home — retrying", loading: "Loading…",
                  not_configured: "Home Assistant isn't set up yet" })[ori.roomsStatus] || ""
-        font.family: Theme.uiFont; font.pixelSize: 20; color: Theme.muted
+        font.family: Theme.uiFont; font.pixelSize: 18; color: Theme.muted
     }
 
     // Scenes.
     Flickable {
-        x: 64; y: 140; width: parent.width - 128; height: 80
+        x: 64; y: 150; width: parent.width - 128; height: 70
         contentWidth: sceneRow.width; clip: true
         flickableDirection: Flickable.HorizontalFlick
         Row {
@@ -49,13 +49,16 @@ Item {
         }
     }
 
-    // Device tiles.
+    // Device tiles, Apple Home style: icon in a circle, name and state beside it.
+    // White when on, glass when off. Scrolls when there are more than fit.
     GridView {
         id: grid
-        x: 64; y: 250
-        width: parent.width - 128; height: 330
-        cellWidth: width / 4; cellHeight: 165
+        x: 55; y: 236
+        width: parent.width - 110; height: parent.height - y - 128
+        cellWidth: width / 4; cellHeight: 104
         clip: true
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
         // A count, not the list itself: when a device changes, the tiles stay put and
         // only their contents update (a new list would rebuild every tile and blink the icons).
         model: ori.devices.length
@@ -67,23 +70,43 @@ Item {
                 anchors.fill: parent; anchors.margins: 9
                 scale: ma.pressed ? 0.96 : 1
                 Behavior on scale { NumberAnimation { duration: 140 } }
-                Glass { anchors.fill: parent; radius: 26; fill: modelData.on ? Theme.onTile : Theme.glass; shadow: modelData.on || !Theme.dark }
-                Icon { x: 22; y: 22; width: 34; height: 34; name: modelData.icon; color: modelData.on ? "#f5a524" : Theme.muted }
-                Text {
-                    x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 46; width: parent.width - 44
-                    text: modelData.name; elide: Text.ElideRight
-                    font.family: Theme.uiFont; font.pixelSize: 21; font.weight: Font.Bold
-                    color: modelData.on ? Theme.onTileInk : Theme.ink
+                Glass { anchors.fill: parent; radius: 24; fill: modelData.on ? Theme.onTile : Theme.glass; shadow: modelData.on || !Theme.dark }
+                Rectangle {
+                    id: badge
+                    x: 14; anchors.verticalCenter: parent.verticalCenter
+                    width: 52; height: 52; radius: 26
+                    color: modelData.on ? "#fff1d1" : (Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06))
+                    Icon { anchors.centerIn: parent; width: 28; height: 28; name: modelData.icon; color: modelData.on ? "#d08a0e" : Theme.muted }
                 }
-                Text {
-                    x: 22; anchors.bottom: parent.bottom; anchors.bottomMargin: 20
-                    text: modelData.on ? (modelData.brightness >= 0 ? modelData.brightness + "%" : "On") : "Off"
-                    font.family: Theme.uiFont; font.pixelSize: 17
-                    color: modelData.on ? "#5d5b66" : Theme.muted
+                Column {
+                    anchors.left: badge.right; anchors.leftMargin: 12; anchors.right: parent.right; anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Text {
+                        width: parent.width; text: modelData.name; elide: Text.ElideRight
+                        font.family: Theme.uiFont; font.pixelSize: 19; font.weight: Font.Bold
+                        color: modelData.on ? Theme.onTileInk : Theme.ink
+                    }
+                    Text {
+                        width: parent.width; elide: Text.ElideRight
+                        text: (modelData.on ? (modelData.brightness >= 0 ? modelData.brightness + "%" : "On") : "Off")
+                              + (modelData.detail ? " · " + modelData.detail : "")
+                        font.family: Theme.uiFont; font.pixelSize: 16
+                        color: modelData.on ? "#5d5b66" : Theme.muted
+                    }
                 }
                 MouseArea { id: ma; anchors.fill: parent; onClicked: ori.run("device.toggle", { id: modelData.id }) }
             }
         }
+    }
+    // Scroll bar: shows there's more, and where you are.
+    Rectangle {
+        visible: grid.contentHeight > grid.height + 4
+        x: parent.width - 44; width: 5; radius: 2.5
+        y: grid.y + 10 + (grid.height - 20 - height) * (grid.contentY / Math.max(1, grid.contentHeight - grid.height))
+        height: Math.max(40, (grid.height - 20) * grid.height / Math.max(1, grid.contentHeight))
+        color: Theme.muted; opacity: grid.moving ? 0.8 : 0.35
+        Behavior on opacity { NumberAnimation { duration: 300 } }
     }
 
     Text {
@@ -96,7 +119,7 @@ Item {
 
     // Brightness for all lights.
     Item {
-        x: 64; y: 600; width: parent.width - 128; height: 64
+        anchors.right: parent.right; anchors.rightMargin: 64; y: 52; width: 380; height: 58
         visible: page.lights.length > 0
         Glass { anchors.fill: parent; radius: height / 2 }
         Rectangle {
@@ -105,7 +128,7 @@ Item {
             color: Theme.dark ? Qt.rgba(1, 1, 1, 0.85) : "#ffffff"
             Behavior on width { NumberAnimation { duration: 200 } }
         }
-        Text { x: 28; anchors.verticalCenter: parent.verticalCenter; text: "Brightness"; font.family: Theme.uiFont; font.pixelSize: 20; font.weight: Font.Bold; color: Theme.onTileInk }
+        Text { x: 24; anchors.verticalCenter: parent.verticalCenter; text: "All lights"; font.family: Theme.uiFont; font.pixelSize: 18; font.weight: Font.Bold; color: Theme.onTileInk }
         MouseArea {
             anchors.fill: parent
             property real pending: -1
