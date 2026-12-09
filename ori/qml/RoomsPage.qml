@@ -56,9 +56,12 @@ Item {
         width: parent.width - 128; height: 330
         cellWidth: width / 4; cellHeight: 165
         clip: true
-        model: ori.devices
+        // A count, not the list itself: when a device changes, the tiles stay put and
+        // only their contents update (a new list would rebuild every tile and blink the icons).
+        model: ori.devices.length
         delegate: Item {
-            required property var modelData
+            required property int index
+            readonly property var modelData: ori.devices[index] || ({ id: "", name: "", icon: "plug", on: false, brightness: -1 })
             width: grid.cellWidth; height: grid.cellHeight
             Item {
                 anchors.fill: parent; anchors.margins: 9

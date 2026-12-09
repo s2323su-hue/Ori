@@ -43,6 +43,9 @@ class HomeAssistantService(QObject):
         self.scenes = []
         self._jobs = queue.Queue()
         self._wake = threading.Event()
+        # entity -> (on/off you asked for, until when): shown until Home Assistant agrees,
+        # so a tile doesn't jump back while the light is still switching.
+        self._expect = {}
         self._repeat = RepeatFilter(log)
         if cfg.get("enabled", True):
             threading.Thread(target=self._run, name="homeassistant", daemon=True).start()
@@ -57,6 +60,7 @@ class HomeAssistantService(QObject):
         dev = self._find(device_id)
         if dev:
             dev["on"] = bool(on)
+            self._expect[device_id] = (bool(on), time.monotonic() + 5)
             self._emit()
             domain = device_id.split(".")[0]
             self._call(domain, "turn_on" if on else "turn_off", {"entity_id": device_id})
@@ -68,6 +72,7 @@ class HomeAssistantService(QObject):
         for d in self.devices:
             if d["category"] == "light":
                 d["on"] = bool(on)
+                self._expect[d["id"]] = (bool(on), time.monotonic() + 5)
         self._emit()
         self._call("light", "turn_on" if on else "turn_off", {"entity_id": lights})
         return "Lights on." if on else "Lights off."
@@ -77,6 +82,7 @@ class HomeAssistantService(QObject):
         if dev and dev["brightness"] >= 0:
             dev["brightness"] = int(percent)
             dev["on"] = int(percent) > 0
+            self._expect[device_id] = (dev["on"], time.monotonic() + 5)
             self._emit()
             self._call("light", "turn_on", {"entity_id": device_id, "brightness_pct": int(percent)})
 
@@ -135,12 +141,16 @@ class HomeAssistantService(QObject):
                 if not self.net.wait_online(30):
                     self._emit("offline")
                 else:
+                    sent = False
                     while True:   # changes first, then fresh states
                         try:
                             domain, service, data = self._jobs.get_nowait()
                         except queue.Empty:
                             break
                         self._request("POST", f"/api/services/{domain}/{service}", data)
+                        sent = True
+                    if sent:
+                        time.sleep(0.6)   # give the device a moment to actually switch
                     self._refresh()
                     self._repeat.last.clear()
             except PermissionError:
@@ -180,6 +190,12 @@ class HomeAssistantService(QObject):
             if not self._wanted(eid, attrs) or state in ("unavailable", "unknown", None):
                 continue
             on = state not in ("off", "idle", "standby")
+            want = self._expect.get(eid)
+            if want:
+                if want[0] == on or time.monotonic() > want[1]:
+                    self._expect.pop(eid, None)   # confirmed (or gave up waiting)
+                else:
+                    on = want[0]                   # still switching: keep showing your tap
             bright = -1
             modes = attrs.get("supported_color_modes") or []
             if domain == "light" and any(m != "onoff" for m in modes):
