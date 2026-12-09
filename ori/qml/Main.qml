@@ -181,4 +181,18 @@ Window {
             onPressed: win.wake()
         }
     }
+    // Tap the screen at night and this appears for a few seconds: one tap ends night mode
+    // until tomorrow night (the clock face editor can turn the schedule off for good).
+    Pill {
+        z: 1001
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top; anchors.topMargin: 22
+        visible: opacity > 0.01
+        opacity: ori.night && win.awake && !ori.ringing.kind ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 300 } }
+        height: 54; fontSize: 18
+        icon: "sun"; iconSize: 20
+        text: "Turn off night mode"
+        onClicked: ori.run("ui.night", { mode: "off" })
+    }
 }

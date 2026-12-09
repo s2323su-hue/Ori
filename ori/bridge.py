@@ -148,6 +148,8 @@ class Bridge(QObject):
     nightModeChanged = Signal()
     nightMode = _prop(str, "_nightMode", nightModeChanged)
     nightSettings = Property("QVariantMap", lambda self: self._nightSettings, constant=True)
+    nightScheduleChanged = Signal()
+    nightSchedule = _prop(bool, "_nightSchedule", nightScheduleChanged)   # the nightly schedule on/off (remembered)
 
     _invoke = Signal(object)
 
@@ -210,6 +212,7 @@ class Bridge(QObject):
         self._night = False
         self._nightMode = "auto"        # "auto" | "on" | "off"
         self._nightSettings = dict(cfg.get("night", {}))
+        self._nightSchedule = bool(self._nightSettings.get("enabled", True))
         self._backlight = _Backlight()
         self._ui_thread = threading.current_thread()
         self._invoke.connect(self._run_invoke, Qt.QueuedConnection)
@@ -223,6 +226,7 @@ class Bridge(QObject):
     # ---------- generic setter ----------
     # Choices made on the screen are remembered across restarts.
     REMEMBER = ("style", "wallpaper", "palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden",
+                "nightSchedule",
                 "clockFace")
 
     def set(self, name, value):
@@ -299,7 +303,7 @@ class Bridge(QObject):
         elif self._nightMode == "off":
             night = False
         else:
-            night = bool(n.get("enabled", True)) and self._in_window(n.get("from", "23:00"), n.get("until", "07:00"))
+            night = self._nightSchedule and self._in_window(n.get("from", "23:00"), n.get("until", "07:00"))
             # Morning/evening switch-over clears a manual choice.
         if night != self._night:
             self.set("night", night)
@@ -307,10 +311,27 @@ class Bridge(QObject):
         return night
 
     def set_night(self, mode):
+        """on / off / toggle: right now (until the next scheduled change).
+        never: turn the nightly schedule off for good; schedule: turn it back on."""
+        n = self._nightSettings
+        hours = f"{n.get('from', '23:00')} to {n.get('until', '07:00')}"
+        if mode in ("never", "disable"):
+            self.set("nightSchedule", False)
+            self.set("nightMode", "auto")
+            self._update_dark()
+            return "Night mode is off, and won't come on by itself any more."
+        if mode in ("schedule", "enable"):
+            self.set("nightSchedule", True)
+            self.set("nightMode", "auto")
+            self._update_dark()
+            return f"Night mode will come on from {hours} again."
         if mode == "toggle":
             mode = "off" if self._night else "on"
+        was = self._night
         self.set("nightMode", mode)
         self._update_dark()
+        if mode == "off" and was and self._nightSchedule:
+            return "Night mode is off until tomorrow night."
         return ""
 
     def _update_dark(self):

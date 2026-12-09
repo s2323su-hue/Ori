@@ -259,8 +259,21 @@ def _(m, t): return "volume.mute", {}
 @rule(r"^(switch to |turn on |go |use |enable )?(dark|light|day) mode$")
 def _(m, t): return "ui.theme", {"mode": "dark" if m.group(2) == "dark" else "light"}
 
+@rule(r"night mode")
+def _(m, t):
+    """'turn off night mode' = tonight; '…for good' / 'disable night mode' = the schedule off;
+    '…schedule back on' / '…every night again' = the schedule on. Otherwise fall through."""
+    off = re.search(r"\b(off|stop|exit|end|disable|never|don'?t|no more|cancel)\b", t)
+    lasting = re.search(r"\b(for good|forever|permanently|completely|altogether|every night|schedule|"
+                        r"automatically|any ?more|again|back)\b", t)
+    if off and (lasting or re.search(r"\b(disable|never|don'?t)\b", t)):
+        return "ui.night", {"mode": "never"}
+    if not off and lasting:
+        return "ui.night", {"mode": "schedule"}
+    return None
+
 @rule(r"night mode|(dim|darken) the (screen|display)|^goodnight|^good night|sleep mode")
-def _(m, t): return "ui.night", {"mode": "off" if re.search(r"\b(off|stop|exit)\b", t) else "on"}
+def _(m, t): return "ui.night", {"mode": "off" if re.search(r"\b(off|stop|exit|end|disable)\b", t) else "on"}
 
 @rule(r"^good morning\b|^morning( jarvis| ori)?$")
 def _(m, t): return "briefing", {"greeting": True}

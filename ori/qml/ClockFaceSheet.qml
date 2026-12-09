@@ -148,6 +148,21 @@ Item {
                     }
                 }
 
+                Text {
+                    text: "NIGHT MODE  " + (ori.nightSettings.from || "23:00") + "–" + (ori.nightSettings.until || "07:00")
+                    font.family: Theme.uiFont; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.5; color: Theme.muted
+                }
+                Flow {
+                    width: parent.width; spacing: 10
+                    Pill { text: "Every night"; height: 56; fontSize: 19; on: ori.nightSchedule
+                           onClicked: ori.run("ui.night", { mode: "schedule" }) }
+                    Pill { text: "Never"; height: 56; fontSize: 19; on: !ori.nightSchedule
+                           onClicked: ori.run("ui.night", { mode: "never" }) }
+                    Pill { text: ori.night ? "Turn off now" : "Turn on now"; height: 56; fontSize: 19
+                           icon: ori.night ? "sun" : "moon"; iconSize: 20
+                           onClicked: ori.run("ui.night", { mode: ori.night ? "off" : "on" }) }
+                }
+
                 Text { text: "LOOK"; font.family: Theme.uiFont; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.5; color: Theme.muted }
                 Flow {
                     width: parent.width; spacing: 10
