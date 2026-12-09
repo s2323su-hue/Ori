@@ -54,6 +54,7 @@ DEFAULTS = {
         "env_file": _pick(KEYS_DIR / "spotify.env", LEGACY / ".env"),
         "cache_file": _pick(KEYS_DIR / "spotify_cache", LEGACY / ".spotify_cache"),
         "local_device": "AI Clock",
+        "only_local": True,       # always play on the clock itself (waking Soloist if needed), never on your phone
         "soloist_bin": "/usr/local/bin/soloist",
         "soloist_ws": "127.0.0.1:8765",
         "poll_seconds": 4.0,

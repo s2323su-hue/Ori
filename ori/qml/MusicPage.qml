@@ -90,6 +90,7 @@ Item {
                 case "needs_signin": return "Spotify needs signing in"
                 case "rate_limited": return "Spotify is busy"
                 case "soloist_signin": return "AI Clock speaker signed out"
+                case "no_local_device": return "Can't find the AI Clock speaker in Spotify"
                 default: return "Nothing playing"
                 }
             }

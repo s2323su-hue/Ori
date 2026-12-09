@@ -298,17 +298,25 @@ class SpotifyService(QObject):
 
     def _do(self, action, arg):
         sp = self._client_or_none()
+        def resume():
+            if self._is_local() or not self.cfg.get("only_local", True):
+                sp.start_playback(device_id=self._device_id) if self._is_local() and self._device_id else sp.start_playback()
+                return
+            dev = self._local_device(sp)
+            if dev:
+                sp.transfer_playback(dev, force_play=True)   # carry on here, from where you left off
+            else:
+                sp.start_playback()
         api = {
-            "play": lambda: sp.start_playback(),
+            "play": resume,
             "pause": lambda: sp.pause_playback(),
             "next": lambda: sp.next_track(),
             "prev": lambda: sp.previous_track(),
             "seek": lambda: sp.seek_track(arg),
         }
         if action == "play_uri" and sp is not None:
-            dev = self._local_device(sp)
             a = arg
-            kw = {"device_id": dev} if dev else {}
+            kw = {}
             if a["context_uri"]:
                 kw["context_uri"] = a["context_uri"]
                 if a["uri"] and a["uri"].startswith("spotify:track:"):
@@ -321,7 +329,7 @@ class SpotifyService(QObject):
                 kw["uris"] = [a["uri"]]
             else:
                 kw["context_uri"] = a["uri"]      # album / artist / playlist
-            sp.start_playback(**kw)
+            self._start_here(sp, **kw)
             return
         if action == "queue" and sp is not None:
             dev = self._local_device(sp)
@@ -332,15 +340,13 @@ class SpotifyService(QObject):
             return
         if action == "search" and sp is not None:
             res = sp.search(q=arg, type="track,playlist", limit=1)
-            dev = self._local_device(sp)
             tracks = (res.get("tracks") or {}).get("items") or []
             lists = (res.get("playlists") or {}).get("items") or []
             lists = [p for p in lists if p]
-            kw = {"device_id": dev} if dev else {}
             if tracks:
-                sp.start_playback(uris=[tracks[0]["uri"]], **kw)
+                self._start_here(sp, uris=[tracks[0]["uri"]])
             elif lists:
-                sp.start_playback(context_uri=lists[0]["uri"], **kw)
+                self._start_here(sp, context_uri=lists[0]["uri"])
             return
         try:
             if sp is None:
@@ -514,16 +520,56 @@ class SpotifyService(QObject):
         return {"error": "failed"}
 
     # ---------- playing ----------
-    def _local_device(self, sp):
-        """The Ori speaker's Spotify Connect id (Soloist shows up as 'AI Clock')."""
+    def _local_device(self, sp, wake=True):
+        """The Ori speaker's Spotify Connect id (Soloist shows up as 'AI Clock').
+
+        If Spotify doesn't list it (Soloist idle), wake Soloist with `ctl activate` and look
+        again, so music starts on the clock instead of wherever you last listened."""
+        def find():
+            try:
+                for d in (sp.devices() or {}).get("devices", []):
+                    if (d.get("name") or "").casefold() == self.cfg["local_device"].casefold():
+                        return d.get("id")
+            except Exception:
+                pass
+            return None
+        dev = find()
+        if not dev and wake:
+            try:
+                self._soloist("activate")
+            except Exception as exc:
+                log.info("couldn't wake Soloist: %s", exc)
+            for _ in range(6):
+                time.sleep(0.5)
+                dev = find()
+                if dev:
+                    break
+        if dev:
+            self._device_id = dev
+        return dev or None
+
+    def _start_here(self, sp, **kw):
+        """start_playback on the clock; if Spotify says the device isn't ready, wake it and retry once."""
+        dev = self._local_device(sp)
+        if not dev:
+            if self.cfg.get("only_local", True):
+                self.status.emit("no_local_device")
+                raise RuntimeError("AI Clock isn't showing in Spotify; is Soloist running and signed in?")
+            sp.start_playback(**kw)      # only_local = false: play wherever Spotify is active
+            return
         try:
-            for d in (sp.devices() or {}).get("devices", []):
-                if (d.get("name") or "").casefold() == self.cfg["local_device"].casefold():
-                    self._device_id = d.get("id")
-                    return self._device_id
-        except Exception:
-            pass
-        return self._device_id
+            sp.start_playback(device_id=dev, **kw)
+        except Exception as exc:
+            if getattr(exc, "http_status", None) not in (404, 403, 502):
+                raise
+            log.info("clock not ready (%s); waking Soloist and retrying", exc)
+            try:
+                self._soloist("activate")
+            except Exception:
+                pass
+            time.sleep(1.5)
+            dev = self._local_device(sp, wake=False) or dev
+            sp.start_playback(device_id=dev, **kw)
 
     def play_uri(self, uri, context_uri="", uris=None):
         self._jobs.put(("play_uri", {"uri": uri, "context_uri": context_uri, "uris": uris or []}))
