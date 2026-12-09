@@ -6,6 +6,9 @@ Settings (~/.config/ori/ori.toml):
     stop = "83139"        # the 5-digit code on the bus stop sign
     walk = 4              # minutes to walk there (for "leave in 1 min")
     icon = "home"         # home | school | pin
+    nudge = "07:10-07:50" # optional: Jarvis tells you when to leave in this window
+    nudge_days = "weekdays"   # every day | weekdays | weekends
+    buses = ["103", "117"]    # optional: only these services count for the nudge
 
 Key: a free LTA DataMall AccountKey (datamall.lta.gov.sg) in
 ~/.config/ori/keys/lta.env as  LTA_KEY=...
@@ -59,6 +62,9 @@ class BusService(QObject):
         self.status = "loading"
         self._wake = threading.Event()
         self._repeat = RepeatFilter(log)
+        self.nudge = None      # set by main: called with what Jarvis should say
+        self._nudged = {}      # (stop, service) -> don't nudge again before this time
+        self._watch = None     # one-off "tell me when to leave": {"idx", "until"}
         if cfg.get("enabled", True):
             threading.Thread(target=self._run, name="buses", daemon=True).start()
 
@@ -94,6 +100,90 @@ class BusService(QObject):
             leave = first["eta"] - walk
             tip = " Leave now." if 0 <= leave <= 1 else f" Leave in {leave} minutes." if leave > 1 else ""
         return f"The {first['no']} is {when}.{tip}"
+
+    def watch(self, place="", minutes=45):
+        """Voice: "tell me when to leave (for the bus from school)". Watches for the next 45 min."""
+        if not self.places:
+            return "No bus stops are set up yet."
+        idx = self._place_index(place)
+        self._watch = {"idx": idx, "until": time.time() + int(minutes) * 60}
+        self._wake.set()
+        name = self.places[idx].get("name", "")
+        return f"Okay, I'll tell you when to leave for the bus{' from ' + name if name and len(self.places) > 1 else ''}."
+
+    def _place_index(self, place):
+        if place:
+            for i, p in enumerate(self.places):
+                if place.casefold() in p.get("name", "").casefold():
+                    return i
+        return self.current
+
+    # ---------- leave-now nudges ----------
+    @staticmethod
+    def _in_window(p, now):
+        windows = p.get("nudge") or []
+        if isinstance(windows, str):
+            windows = [windows]
+        days = p.get("nudge_days", "every day")
+        if isinstance(days, str):
+            days = {"weekdays": range(5), "weekends": (5, 6)}.get(days.strip().lower(), range(7))
+        if now.weekday() not in days:
+            return False
+        hm = now.strftime("%H:%M")
+        for w in windows:
+            try:
+                start, end = (x.strip() for x in str(w).split("-"))
+            except ValueError:
+                continue
+            start, end = start.zfill(5), end.zfill(5)
+            if start <= hm <= end:
+                return True
+        return False
+
+    def _nudge_active(self, i, now=None):
+        if self._watch and self._watch["idx"] == i and time.time() < self._watch["until"]:
+            return True
+        return self._in_window(self.places[i], now or dt.datetime.now())
+
+    def _check_nudges(self):
+        if self.nudge is None:
+            return
+        now = dt.datetime.now()
+        lead = int(self.cfg.get("nudge_lead", 1))       # say it when you have to leave within this many minutes
+        for i, p in enumerate(self.places):
+            if not self._nudge_active(i, now):
+                continue
+            walk = int(p.get("walk", 0) or 0)
+            only = [str(x) for x in (p.get("buses") or [])]
+            catchable = []         # (minutes until you must leave, eta, service)
+            for s in self._services(i):
+                if only and s["no"] not in only:
+                    continue
+                for eta in s["etas"]:
+                    if eta - walk >= 0:
+                        catchable.append((eta - walk, eta, s))
+                        break
+            if not catchable:
+                continue
+            catchable.sort(key=lambda c: c[0])
+            leave, eta, s = catchable[0]
+            key = (str(p["stop"]), s["no"])
+            if leave > lead or time.time() < self._nudged.get(key, 0):
+                continue
+            self._nudged[key] = time.time() + (eta + 3) * 60
+            later = next((c for c in catchable[1:]), None)
+            when = "arriving now" if eta == 0 else f"{eta} minute{'s' if eta != 1 else ''} away"
+            text = f"Time to leave. The {s['no']} is {when}."
+            if later:
+                text += f" If you miss it, the {later[2]['no']} comes in {later[1]} minutes."
+            if self._watch and self._watch["idx"] == i:
+                self._watch = None
+            log.info("nudge: %s", text)
+            try:
+                self.nudge(text)
+            except Exception as exc:
+                log.info("couldn't nudge: %s", exc)
+            return
 
     # ---------- shaping ----------
     def _services(self, idx):
@@ -191,7 +281,7 @@ class BusService(QObject):
                     for i, p in enumerate(self.places):
                         code = str(p["stop"]).strip()
                         age = now - self.raw.get(code, (0, []))[0]
-                        if age >= (20 if i == self.current else 60):
+                        if age >= (20 if i == self.current or self._nudge_active(i) else 60):
                             data = self._get(f"/v3/BusArrival?BusStopCode={code}")
                             self.raw[code] = (time.time(), data.get("Services", []))
                     self.status = "ok"
@@ -205,6 +295,8 @@ class BusService(QObject):
             # Show changes straight away (a tap, a new status), and tick the minutes every 5 s.
             if woke or self.status != last_status or time.time() - last_tick >= 5:
                 self._emit()
+                if self.status == "ok":
+                    self._check_nudges()
                 last_tick, last_status = time.time(), self.status
             woke = self._wake.wait(5)
             self._wake.clear()

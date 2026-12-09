@@ -45,6 +45,7 @@ Item {
                 Text {
                     x: 24; y: 72
                     text: modelData.repeat + (modelData.label ? " · " + modelData.label : "")
+                          + (modelData.music ? " · ♪ " + (modelData.music === "liked" ? "Liked songs" : modelData.music) : "")
                     font.family: Theme.uiFont; font.pixelSize: 16; color: Theme.muted
                 }
                 // Switch.
@@ -124,15 +125,24 @@ Item {
         property bool open: false
         property string editId: ""
         property var days: []
+        property string music: ""          // "" = chime, "liked", or a playlist / mood
+        readonly property var wakeChoices: {
+            var list = [{ label: "Chime", value: "" }, { label: "Liked songs", value: "liked" },
+                        { label: "Gentle", value: "gentle morning" }, { label: "Upbeat", value: "upbeat morning" }]
+            var known = false
+            for (var i = 0; i < list.length; i++) if (list[i].value === music) known = true
+            if (!known) list.push({ label: music, value: music })     // set by voice, e.g. "my morning playlist"
+            return list
+        }
         z: 10
         Behavior on opacity { NumberAnimation { duration: 220 } }
 
-        function openNew() { editId = ""; hours.currentIndex = 7; minutes.currentIndex = 0; days = []; open = true }
+        function openNew() { editId = ""; hours.currentIndex = 7; minutes.currentIndex = 0; days = []; music = ""; open = true }
         function openEdit(a) {
             editId = a.id
             hours.currentIndex = parseInt(a.time.split(":")[0])
             minutes.currentIndex = parseInt(a.time.split(":")[1])
-            days = a.days.slice(0); open = true
+            days = a.days.slice(0); music = a.music || ""; open = true
         }
         function toggleDay(d) {
             var copy = days.slice(0), i = copy.indexOf(d)
@@ -141,8 +151,8 @@ Item {
         }
         function save() {
             var t = ("0" + hours.currentIndex).slice(-2) + ":" + ("0" + minutes.currentIndex).slice(-2)
-            if (editId) ori.run("alarm.update", { id: editId, time: t, days: days })
-            else ori.run("alarm.add", { time: t, days: days })
+            if (editId) ori.run("alarm.update", { id: editId, time: t, days: days, music: music })
+            else ori.run("alarm.add", { time: t, days: days, music: music })
             open = false
         }
 
@@ -151,7 +161,7 @@ Item {
 
         Glass {
             anchors.centerIn: parent
-            width: 760; height: 600
+            width: 760; height: 690
             fill: Theme.dark ? "#1c1c21" : "#ffffff"
             scale: editor.open ? 1 : 0.94
             Behavior on scale { NumberAnimation { duration: 300; easing.type: Easing.OutBack } }
@@ -177,7 +187,7 @@ Item {
                 }
             }
             Row {
-                anchors.horizontalCenter: parent.horizontalCenter; y: 370
+                anchors.horizontalCenter: parent.horizontalCenter; y: 360
                 spacing: 10
                 Repeater {
                     model: ["M", "T", "W", "T", "F", "S", "S"]
@@ -187,8 +197,32 @@ Item {
                         onClicked: editor.toggleDay(index) }
                 }
             }
+            // What wakes you: the chime, or music that fades in from quiet.
+            Text {
+                x: 52; y: 448
+                text: "WAKE WITH"
+                font.family: Theme.uiFont; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.5
+                color: Theme.muted
+            }
+            Flickable {
+                x: 40; y: 474; width: parent.width - 80; height: 64
+                contentWidth: wakeRow.width; clip: true
+                flickableDirection: Flickable.HorizontalFlick
+                Row {
+                    id: wakeRow
+                    spacing: 10
+                    Repeater {
+                        model: editor.wakeChoices
+                        Pill { required property var modelData
+                            text: modelData.label; height: 56; fontSize: 19
+                            icon: modelData.value === "" ? "alarm" : "note"; iconSize: 20
+                            on: editor.music === modelData.value
+                            onClicked: editor.music = modelData.value }
+                    }
+                }
+            }
             Row {
-                anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 36
+                anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 30
                 spacing: 16
                 Pill { text: "Delete"; height: 64; visible: editor.editId !== ""; onClicked: { ori.run("alarm.remove", { id: editor.editId }); editor.open = false } }
                 Pill { text: "Cancel"; height: 64; onClicked: editor.open = false }

@@ -5,8 +5,20 @@ import "."
 Item {
     id: page
     property date now: new Date()
-    readonly property string hh: Qt.formatTime(now, "hh")
+    // How the clock looks (the clock face editor / "Jarvis, analogue clock"), remembered.
+    readonly property var cf: ori.clockFace || ({})
+    readonly property string faceName: cf.face || "bubble"
+    readonly property bool h24: cf.h24 !== false
+    readonly property bool mono: cf.colour === "mono"
+    readonly property bool motion: cf.motion !== false
+    readonly property bool widgetsOn: cf.widgets !== false && !customising
+    property bool customising: sheetLoader.item ? sheetLoader.item.open : false
+    // 12-hour: "7:05" (the first digit is hidden), 24-hour: "07:05".
+    readonly property string hh: h24 ? Qt.formatTime(now, "hh")
+                                     : ((now.getHours() % 12 || 12) < 10 ? " " : "") + (now.getHours() % 12 || 12)
     readonly property string mm: Qt.formatTime(now, "mm")
+    // Fredoka and Nunito get the fat, overlapping "bubbly" digits; the other fonts stand apart.
+    readonly property bool bubblyFont: Theme.clockFont === "Fredoka" || Theme.clockFont === "Nunito"
 
     Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true; onTriggered: page.now = new Date() }
 
@@ -24,6 +36,7 @@ Item {
     // Top line: date left, weather right.
     Text {
         x: 56; y: 40
+        visible: page.cf.date !== false && page.faceName !== "minimal" && page.faceName !== "analog" && !page.customising
         text: Qt.formatDate(page.now, "ddd d MMM").toUpperCase()
         font.family: Theme.uiFont; font.pixelSize: 26; font.weight: Font.Bold; font.letterSpacing: 2
         color: Theme.muted
@@ -31,7 +44,7 @@ Item {
     Row {
         anchors.right: parent.right; anchors.rightMargin: 56; y: 36
         spacing: 10
-        visible: ori.weather.temp !== undefined
+        visible: ori.weather.temp !== undefined && page.cf.weather !== false && !page.customising
         Icon { name: ori.weather.icon || "cloud"; width: 34; height: 34; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
         Text {
             text: (ori.weather.temp !== undefined ? ori.weather.temp : "") + "°"
@@ -43,15 +56,39 @@ Item {
 
     // The digits. Size, thickness and font come from ori.toml ([display] clock_size,
     // clock_weight, clock_font) so they can be tuned without touching code.
-    readonly property real sz: ori.clockSize
+    readonly property real sz: ori.clockSize * (cf.size || 1)
+
+    // While customising, the clock shrinks to the left as a live preview.
+    Item {
+        id: stage
+        width: page.width; height: page.height
+        x: page.customising ? -270 : 0
+        scale: page.customising ? 0.62 : 1
+        Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+
+    Loader {
+        id: altFace
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: page.widgetsOn ? 80 : 50
+        width: parent.width; height: page.widgetsOn ? 500 : 700
+        active: page.faceName !== "bubble"
+        source: page.faceName === "stack" ? "FaceStack.qml" : page.faceName === "minimal" ? "FaceMinimal.qml"
+              : page.faceName === "analog" ? "FaceAnalog.qml" : ""
+        onStatusChanged: if (status === Loader.Error) console.warn("clock face " + page.faceName + " failed; showing bubble")
+    }
+    Binding { target: altFace.item; property: "now"; value: page.now; when: altFace.status === Loader.Ready }
+    Binding { target: altFace.item; property: "sz"; value: page.sz; when: altFace.status === Loader.Ready }
+
     Row {
         id: digits
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -48
-        spacing: -page.sz * 0.12 - ori.clockWeight
+        anchors.verticalCenterOffset: page.widgetsOn ? -48 : 0
+        visible: page.faceName === "bubble" || altFace.status === Loader.Error
+        spacing: page.bubblyFont ? -page.sz * 0.12 - ori.clockWeight : page.sz * 0.02
 
-        Digit { glass: page.glassOn; value: page.hh[0]; tint: Theme.digits[0]; z: 1; phase: 0 }
-        Digit { glass: page.glassOn; value: page.hh[1]; tint: Theme.digits[1]; z: 2; phase: 900 }
+        Digit { glass: page.glassOn; value: page.hh[0]; tint: Theme.digits[0]; z: 1; phase: 0; visible: page.hh[0] !== " " }
+        Digit { glass: page.glassOn; value: page.hh[1]; tint: page.mono ? Theme.digits[0] : Theme.digits[1]; z: 2; phase: 900 }
         Item {
             width: page.sz * 0.34; height: 10; z: 5
             anchors.verticalCenter: parent.verticalCenter
@@ -66,14 +103,14 @@ Item {
                         id: dot
                         required property int index
                         width: page.sz * 0.15; height: width; radius: width / 2
-                        color: page.glassOn ? Qt.rgba(1, 1, 1, Theme.dark ? 0.30 : 0.55) : Theme.digits[index === 0 ? 1 : 2]
+                        color: page.glassOn ? Qt.rgba(1, 1, 1, Theme.dark ? 0.30 : 0.55) : page.mono ? Theme.digits[0] : Theme.digits[index === 0 ? 1 : 2]
                         border.width: page.glassOn ? 1.5 : 0
                         border.color: Qt.rgba(1, 1, 1, 0.85)
                         opacity: 0.95
                         Behavior on color { ColorAnimation { duration: 700 } }
                         transform: [ Translate { id: dotFloat }, Translate { id: dotHop } ]
                         SequentialAnimation {
-                            running: page.visible; loops: Animation.Infinite
+                            running: page.visible && page.motion; loops: Animation.Infinite
                             PauseAnimation { duration: dot.index * 1300 }
                             SequentialAnimation {
                                 loops: Animation.Infinite
@@ -84,7 +121,7 @@ Item {
                         // a little squishy hop each second
                         Connections {
                             target: page
-                            function onNowChanged() { if (page.visible) hop.restart() }
+                            function onNowChanged() { if (page.visible && page.motion) hop.restart() }
                         }
                         SequentialAnimation {
                             id: hop
@@ -102,9 +139,31 @@ Item {
                 }
             }
         }
-        Digit { glass: page.glassOn; value: page.mm[0]; tint: Theme.digits[2]; z: 3; phase: 1700 }
-        Digit { glass: page.glassOn; value: page.mm[1]; tint: Theme.digits[3]; z: 4; phase: 2500 }
+        Digit { glass: page.glassOn; value: page.mm[0]; tint: page.mono ? Theme.digits[0] : Theme.digits[2]; z: 3; phase: 1700 }
+        Digit { glass: page.glassOn; value: page.mm[1]; tint: page.mono ? Theme.digits[0] : Theme.digits[3]; z: 4; phase: 2500 }
+        Item {
+            visible: page.cf.seconds === true || !page.h24
+            width: secCol.width + page.sz * 0.1; height: page.sz * 0.95; z: 6
+            Column {
+                id: secCol
+                anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.bottomMargin: page.sz * 0.16
+                spacing: 4
+                Text {
+                    visible: !page.h24
+                    text: page.now.getHours() < 12 ? "AM" : "PM"
+                    font.family: Theme.uiFont; font.pixelSize: page.sz * 0.07; font.weight: Font.Black; font.letterSpacing: 2
+                    color: Theme.muted
+                }
+                Text {
+                    visible: page.cf.seconds === true
+                    text: Qt.formatTime(page.now, "ss")
+                    font.family: Theme.clockFont; font.pixelSize: page.sz * 0.16; font.weight: Font.Bold
+                    color: Theme.muted
+                }
+            }
+        }
     }
+    }   // stage
 
     // ---------------- widgets under the clock ----------------
     // Today (a little calendar tile + what's next), the next alarm, and a running
@@ -161,7 +220,8 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom; anchors.bottomMargin: 104
         spacing: 14
-        opacity: Theme.red ? 0.35 : 0.97
+        visible: opacity > 0.01
+        opacity: !page.widgetsOn ? 0 : Theme.red ? 0.35 : 0.97
         Behavior on opacity { NumberAnimation { duration: 800 } }
 
         // Music player: art, song, progress, and real controls.
@@ -330,23 +390,46 @@ Item {
         Item { id: inner; anchors.fill: parent }
     }
 
-    // Vertical swipe changes the palette; long press flips light/dark.
+    // Vertical swipe changes the palette; long press opens the clock face editor.
     MouseArea {
         anchors.fill: parent
         z: -1
         property real startY
         onPressed: function(m) { startY = m.y }
         onReleased: function(m) { if (Math.abs(m.y - startY) > 120) page.cyclePalette(m.y < startY ? 1 : -1) }
-        onPressAndHold: ori.run("ui.theme", { mode: "toggle" })
+        onPressAndHold: page.openCustomiser()
     }
+
+    // ---------------- clock face editor ----------------
+    function openCustomiser() {
+        if (sheetLoader.status === Loader.Error) { ori.run("ui.theme", { mode: "toggle" }); return }
+        sheetLoader.active = true
+        if (sheetLoader.item) sheetLoader.item.open = true
+    }
+    Loader {
+        id: sheetLoader
+        anchors.fill: parent
+        z: 50
+        active: false
+        source: "ClockFaceSheet.qml"
+        onLoaded: item.open = true
+        onStatusChanged: if (status === Loader.Error) console.warn("clock face editor unavailable")
+    }
+    Connections {
+        target: ori
+        function onCustomiseClock() { page.openCustomiser() }
+    }
+    onVisibleChanged: if (!visible && sheetLoader.item) sheetLoader.item.open = false
 
     component Digit: Item {
         id: d
         property string value: "0"
         property color tint: "#1d7fe6"
         property int phase: 0                    // so the digits bob out of step
-        readonly property real sz: ori.clockSize
-        property real bold: ori.clockWeight      // extra thickness in px
+        readonly property real sz: ori.clockSize * ((ori.clockFace && ori.clockFace.size) || 1)
+        // (an inline component can't see `page`, so it reads the settings itself)
+        readonly property bool motion: !ori.clockFace || ori.clockFace.motion !== false
+        property real bold: (Theme.clockFont === "Fredoka" || Theme.clockFont === "Nunito") ? ori.clockWeight : 0     // extra thickness in px
         property bool glass: false               // frosted-glass look (GlassFace.qml)
         width: sz * 0.64 + bold
         height: sz * 0.95
@@ -386,7 +469,8 @@ Item {
                     text: d.value
                     font.family: Theme.clockFont
                     font.pixelSize: d.sz
-                    font.weight: Theme.clockFont === "Nunito" ? Font.Black : Font.Bold
+                    font.weight: Theme.clockFont === "Nunito" || Theme.clockFont === "Inter" ? Font.Black
+                               : Theme.clockFont === "Fredoka" ? Font.Bold : Font.Normal
                     color: d.tint
                     Behavior on color { ColorAnimation { duration: 700 } }
                 }
@@ -395,7 +479,7 @@ Item {
 
         // Gentle float, like bubbles. Out of step per digit.
         SequentialAnimation {
-            running: d.visible; loops: Animation.Infinite
+            running: d.visible && d.motion; loops: Animation.Infinite
             PauseAnimation { duration: d.phase }
             SequentialAnimation {
                 loops: Animation.Infinite
@@ -405,7 +489,7 @@ Item {
         }
 
         // A squishy pop whenever the digit changes.
-        onValueChanged: pop.restart()
+        onValueChanged: if (d.motion) pop.restart()
         SequentialAnimation {
             id: pop
             ParallelAnimation {

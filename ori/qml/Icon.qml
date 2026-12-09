@@ -100,6 +100,10 @@ Canvas {
             g.beginPath(); g.moveTo(cx - s * 0.19, cy - s * 0.34); g.lineTo(cx + s * 0.37, cy - s * 0.42)
             g.lineTo(cx + s * 0.37, cy - s * 0.30); g.lineTo(cx - s * 0.19, cy - s * 0.22); g.closePath(); g.fill()
             break
+        case "check":
+            g.beginPath(); g.moveTo(cx - s * 0.28, cy + s * 0.02); g.lineTo(cx - s * 0.08, cy + s * 0.22)
+            g.lineTo(cx + s * 0.30, cy - s * 0.20); g.stroke()
+            break
         case "alarm":
             g.beginPath(); g.arc(cx, cy + s * 0.04, s * 0.30, 0, Math.PI * 2); g.stroke()
             g.beginPath(); g.moveTo(cx, cy - s * 0.12); g.lineTo(cx, cy + s * 0.06); g.lineTo(cx + s * 0.12, cy + s * 0.14); g.stroke()

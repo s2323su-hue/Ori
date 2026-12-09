@@ -171,6 +171,28 @@ def _(m, t):
 @rule(r"^(turn )?shuffle (on|off)$|^(turn )?(on|off) shuffle$")
 def _(m, t): return "music.shuffle", {"on": "on" in (m.group(2) or m.group(4))}
 
+# ---------- clock face ----------
+@rule(r"\b(customi[sz]e|edit|change|personali[sz]e) (the |my )?clock( face)?\b|\bclock (settings|options)\b")
+def _(m, t):
+    if re.search(r"\b(face|style)\b", t) and re.search(r"\b(next|another|different|change)\b", t) and "customi" not in t:
+        return "ui.clockface", {"face": "next"}
+    return "ui.customise", {}
+
+@rule(r"\b(bubble|bubbly|stacked|stack|minimal|simple|analogue|analog|digital|standby) clock( face)?\b|"
+      r"\bclock face (to )?(bubble|bubbly|stacked|minimal|analogue|analog)\b")
+def _(m, t):
+    return "ui.clockface", {"face": (m.group(1) or m.group(4))}
+
+@rule(r"\b(show|hide|turn on|turn off) (the )?(seconds|date|weather|widgets)( on the clock)?\b")
+def _(m, t):
+    return "ui.clockface", {"key": m.group(3), "value": m.group(1) in ("show", "turn on")}
+
+@rule(r"\b(12|twelve|24|twenty four)[ -]hour (clock|time|mode)\b")
+def _(m, t): return "ui.clockface", {"key": "h24", "value": m.group(1) in ("24", "twenty four")}
+
+@rule(r"\b(bubbly|rounded|clean|tall|elegant) (clock )?font\b")
+def _(m, t): return "ui.clockface", {"font": m.group(1)}
+
 # ---------- app view ----------
 @rule(r"\b(show|open)( me)?( all)?( the| my)? apps\b|\bapp (view|grid|list|library)\b|\ball apps\b")
 def _(m, t): return "ui.apps", {}
@@ -240,7 +262,14 @@ def _(m, t): return "ui.theme", {"mode": "dark" if m.group(2) == "dark" else "li
 @rule(r"night mode|(dim|darken) the (screen|display)|^goodnight|^good night|sleep mode")
 def _(m, t): return "ui.night", {"mode": "off" if re.search(r"\b(off|stop|exit)\b", t) else "on"}
 
-@rule(r"(brighten|wake up) the (screen|display)|^good morning")
+@rule(r"^good morning\b|^morning( jarvis| ori)?$")
+def _(m, t): return "briefing", {"greeting": True}
+
+@rule(r"\b(morning|daily) (brief|briefing|update|rundown)\b|^brief me\b|\bbriefing\b|"
+      r"how (does|do) (my|the) day look|what does my day look like|what'?s my day (like|looking like)|run me through (my|the) day")
+def _(m, t): return "briefing", {}
+
+@rule(r"(brighten|wake up) the (screen|display)")
 def _(m, t): return "ui.night", {"mode": "off"}
 
 @rule(r"^(turn |switch )?(on |off )?(the |all )?(the )?(lights?|everything)( on| off)?$")
@@ -267,12 +296,24 @@ def _(m, t): return "alarm.dismiss", {}
 @rule(r"^snooze")
 def _(m, t): return "alarm.snooze", {}
 
+def wake_music(phrase):
+    """'with music' -> liked songs; 'to my morning playlist' -> 'morning'; 'to Laufey' -> 'Laufey'."""
+    q = re.sub(r"\b(please|on spotify|every ?day|on weekdays|on weekends|weekdays|weekends|tomorrow)\b", "", phrase).strip()
+    if re.fullmatch(r"(some |a |my )?(music|songs?|tunes|spotify|liked songs|favou?rite songs|favou?rites|my music)", q):
+        return "liked"
+    q = re.sub(r"^(my |the |some )", "", q)
+    return re.sub(r"\s+playlist$", "", q).strip() or "liked"
+
 @rule(r"(set|create|make|wake me)( an| a)?( alarm)?( up)? (for|at) (.+)")
 def _(m, t):
-    when = parse_time(m.group(6))
+    rest, music = m.group(6), ""
+    mm = re.search(r"\s+(?:with|to|playing)\s+(.+)$", rest)
+    if mm and not re.match(r"(wake|get) ", mm.group(1)):
+        rest, music = rest[:mm.start()], wake_music(mm.group(1))
+    when = parse_time(rest)
     if not when:
         return None
-    return "alarm.add", {"time": when, "days": parse_days(t)}
+    return "alarm.add", {"time": when, "days": parse_days(t)} | ({"music": music} if music else {})
 
 @rule(r"(next alarm|when is my alarm|what time is my alarm|alarms? (are|is) set)")
 def _(m, t): return "alarm.next", {}
@@ -326,6 +367,10 @@ def _(m, t): return "memory.clear", {}
 
 @rule(r"^(?:please )?forget (?:that |about )?(?!my voice)(.+)$")
 def _(m, t): return "memory.forget", {"text": m.group(1)}
+
+@rule(r"(tell|let|remind|warn|nudge) me when (to|i should|i need to|i have to|it'?s time to) (leave|go|head out)"
+      r"(?: for (?:the |my )?bus)?(?: (?:from|at) (?:the )?(.+))?$")
+def _(m, t): return "bus.watch", {"place": (m.group(4) or "").strip()}
 
 # ---------- buses ----------
 @rule(r"\b(when'?s|when is|where'?s|what time is|how long (till|until|for)|next)\b.*\bbus\b|\bbus (times?|timing)\b|\bmy bus\b")

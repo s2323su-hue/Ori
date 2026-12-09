@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QUrl
@@ -189,9 +190,65 @@ def main():
 
     def on_ring(info):
         bridge.set("ringing", info)
-        if info:
+        if info and not info.get("music"):
             spotify.duck_for_voice()
+        if not info:
+            wake_fade.stop()
     alarms.ringing.connect(on_ring)
+
+    # ---------- wake up to music: start quiet, fade up; chime if Spotify can't play ----------
+    audio_cfg = cfg["audio"]
+    wake_fade = QTimer()
+    wake_fade.setInterval(2000)
+    wake = {"target": 60, "step": 1.0, "level": 10.0}
+
+    def fade_up():
+        wake["level"] = min(wake["target"], wake["level"] + wake["step"])
+        volume.set(int(wake["level"]))
+        if wake["level"] >= wake["target"]:
+            wake_fade.stop()
+    wake_fade.timeout.connect(fade_up)
+
+    def on_music_wake(music):
+        start = int(audio_cfg.get("wake_start_volume", 12))
+        wake["target"] = max(start + 5, volume.level if volume.level >= 25 else int(audio_cfg.get("start_volume", 60) or 60))
+        wake["level"] = float(start)
+        wake["step"] = (wake["target"] - start) / max(1, int(audio_cfg.get("wake_fade_seconds", 90)) / 2)
+        volume.set(start)
+        wake_fade.start()
+        q = "" if music in ("liked", "liked songs") else music
+        kind = "liked" if not q else "playlist"     # a whole playlist, not a single song
+        threading.Thread(target=lambda: log.info("wake-up music: %s", spotify.play_request(q, kind, True)),
+                         daemon=True).start()
+
+        def check():
+            if alarms.active and not spotify.state.get("playing"):
+                log.warning("wake-up music didn't start; using the chime")
+                wake_fade.stop()
+                volume.set(wake["target"])
+                alarms.start_chime()
+        QTimer.singleShot(int(audio_cfg.get("wake_music_timeout", 25)) * 1000, check)
+    alarms.music_wake.connect(on_music_wake)
+
+    def on_dismissed(was):
+        if was.get("music"):
+            wake_fade.stop()
+            if volume.level < wake["target"]:
+                volume.set(wake["target"])
+        # A morning alarm: Jarvis gives you the day's briefing once you've stopped it.
+        if was.get("kind") == "alarm" and audio_cfg.get("alarm_briefing", True) and dt.datetime.now().hour < 12:
+            threading.Thread(target=lambda: voice.command("briefing"), daemon=True).start()
+    alarms.dismissed.connect(on_dismissed)
+    alarms_snooze = alarms.snooze
+
+    def snooze_and_pause():
+        music = alarms.active.get("music") if alarms.active else ""
+        ok = alarms_snooze()
+        if ok and music:
+            wake_fade.stop()
+            spotify.pause()
+        return ok
+    alarms.snooze = snooze_and_pause
 
     def on_volume(level, muted):
         bridge.set("volume", level)
@@ -337,7 +394,7 @@ def main():
     r("device.named", lambda name, on: rooms.device_by_name(name, on) or f"I couldn't find {name}.")
     r("rooms.refresh", rooms.refresh)
 
-    r("alarm.add", lambda time, days=None, label="", date="": alarms.add(time, days, label, date))
+    r("alarm.add", lambda time, days=None, label="", date="", music="": alarms.add(time, days, label, date, music))
     r("alarm.update", lambda id, **f: alarms.update(id, **f))
     r("alarm.remove", lambda id: alarms.remove(id))
     r("alarm.toggle", lambda id: alarms.toggle(id))
@@ -380,6 +437,13 @@ def main():
     r("bus.select", lambda index: buses.select(index))
     r("bus.refresh", buses.refresh)
     r("bus.next", lambda place="": buses.next_bus(place))
+    r("bus.watch", lambda place="", minutes=45: buses.watch(place, minutes))
+
+    def bus_nudge(text):
+        bridge.toast.emit(text)
+        if cfg["buses"].get("nudge_voice", True):
+            voice.command("say", text=text)
+    buses.nudge = bus_nudge
     r("tasks.done", lambda id, done=True: tasks.set_done(id, done))
     r("tasks.add", lambda name, due="": tasks.add(name, due))
     r("tasks.list", lambda which="today": tasks.summary(which))
@@ -422,6 +486,43 @@ def main():
         return "Liquid Glass theme." if mode == "glass" else "Bubble theme."
     r("ui.style", style)
     r("ui.apps", lambda: bridge.showApps.emit() or "")
+
+    faces = {"bubble": "Bubble", "stack": "Stacked", "minimal": "Minimal", "analog": "Analogue"}
+    fonts = {"Fredoka": "Bubbly", "Nunito": "Rounded", "Inter": "Clean", "Anton": "Tall", "Instrument Serif": "Elegant"}
+
+    def clock_face(face="", key="", value=None, font=""):
+        """The clock face editor and voice: face (or "next"), font, or any one option by key."""
+        f = dict(bridge._clockFace)
+        say = ""
+        if face:
+            names = list(faces)
+            if face == "next":
+                face = names[(names.index(f.get("face")) + 1) % len(names)] if f.get("face") in names else "bubble"
+            face = {"analogue": "analog", "stacked": "stack", "standby": "bubble", "bubbly": "bubble",
+                    "simple": "minimal", "digital": "bubble"}.get(face, face)
+            if face not in faces:
+                return "I know the bubble, stacked, minimal and analogue clock faces."
+            f["face"], say = face, faces[face] + " clock."
+        if font:
+            match = next((k for k, v in fonts.items() if font.casefold() in (k.casefold(), v.casefold())), None)
+            if not match:
+                return "I know the bubbly, rounded, clean, tall and elegant fonts."
+            f["font"], say = match, fonts[match] + " font."
+        if key in ("size",) and value is not None:
+            f[key] = max(0.6, min(1.3, float(value)))
+        elif key in ("colour",) and value in ("palette", "mono"):
+            f[key] = value
+        elif key in ("seconds", "h24", "date", "weather", "widgets", "motion"):
+            f[key] = (not f.get(key)) if value is None else bool(value)
+        bridge.set("clockFace", f)
+        return say
+    r("ui.clockface", clock_face)
+
+    def customise_clock():
+        bridge.go("clock")
+        QTimer.singleShot(350, bridge.customiseClock.emit)
+        return ""
+    r("ui.customise", customise_clock)
     styles = ["stage", "collage", "playful", "type"]
 
     def lyrics_style(name="next"):

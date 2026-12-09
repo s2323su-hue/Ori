@@ -132,6 +132,7 @@ class Bridge(QObject):
     toast = Signal(str)                 # small message at the top
     powerMenu = Signal()
     showApps = Signal()                 # open/close the app view
+    customiseClock = Signal()           # open the clock face editor
 
     clockWeightChanged = Signal()
     clockWeight = _prop(float, "_clockWeight", clockWeightChanged)
@@ -139,6 +140,8 @@ class Bridge(QObject):
     clockSize = _prop(float, "_clockSize", clockSizeChanged)
     clockFontChanged = Signal()
     clockFont = _prop(str, "_clockFont", clockFontChanged)
+    clockFaceChanged = Signal()
+    clockFace = _prop("QVariantMap", "_clockFace", clockFaceChanged)
 
     nightChanged = Signal()
     night = _prop(bool, "_night", nightChanged)
@@ -195,7 +198,12 @@ class Bridge(QObject):
         self._lyricsBackdrop = cfg.get("lyrics", {}).get("backdrop", "plain")
         self._backdropPhotos = {}
         self.scan_backdrops()
+        face_defaults = {"face": "bubble", "font": str(d.get("clock_font", "Fredoka")), "size": 1.0,
+                         "colour": "palette", "seconds": False, "h24": bool(d.get("clock_24h", True)),
+                         "date": True, "weather": True, "widgets": True, "motion": True}
+        self._clockFace = dict(face_defaults)
         self._restore_ui_state()
+        self._clockFace = {**face_defaults, **self._clockFace}   # new options get their defaults
         self._clockWeight = float(d.get("clock_weight", 8))
         self._clockSize = float(d.get("clock_size", 480))
         self._clockFont = str(d.get("clock_font", "Fredoka"))
@@ -214,7 +222,8 @@ class Bridge(QObject):
 
     # ---------- generic setter ----------
     # Choices made on the screen are remembered across restarts.
-    REMEMBER = ("style", "wallpaper", "palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden")
+    REMEMBER = ("style", "wallpaper", "palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden",
+                "clockFace")
 
     def set(self, name, value):
         if getattr(self, "_" + name) != value:

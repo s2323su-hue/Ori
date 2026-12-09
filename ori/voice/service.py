@@ -45,13 +45,15 @@ Skills:
 music_play {"query": text, "kind": "song"|"artist"|"album"|"playlist"|"liked"} - play anything on Spotify; moods/genres/activities = kind "playlist"
 music_control {"action": "pause"|"resume"|"next"|"previous"|"shuffle_on"|"shuffle_off"}
 what_song - what's playing now
+briefing - a summary of the user's day (morning briefing, "how does my day look")
+bus_watch {"place": text or ""} - tell the user when it's time to leave for the bus
 dj {"mood": text or ""} - Jarvis DJs: plays a set and talks between songs (DJ, "be my DJ", "DJ something upbeat")
 volume {"level": 0-100} or {"change": "up"|"down"|"mute"}
 calendar {"day": "today"|"tomorrow"|"monday".."sunday"} - plans, schedule, events, meetings, free or busy
 tasks_read - to-do list, homework, what needs doing
 task_add {"name": text, "day": "today"|"tomorrow"|""} - remember to do something
 task_done {"name": text} - finished something on the list
-alarm_set {"time": "HH:MM" 24h} | alarm_next | alarm_stop
+alarm_set {"time": "HH:MM" 24h, "music": "" or "liked" or a playlist/artist/mood to wake up to} | alarm_next | alarm_stop
 timer {"minutes": number}
 weather | time | date
 lights {"on": true|false} | device {"name": text, "on": true|false} | scene {"name": text}
@@ -224,6 +226,9 @@ class Voice:
         d = Dispatcher()
         d.register("talk", lambda: self.talk_now.set() or "")
         d.register("cancel", self.cancel)
+        # The display asks Jarvis to speak up: a bus nudge, or the briefing after a wake-up alarm.
+        d.register("say", lambda text: threading.Thread(target=self._announce, args=(str(text),), daemon=True).start() or "")
+        d.register("briefing", lambda: threading.Thread(target=self._auto_briefing, daemon=True).start() or "")
         IPCServer(config.RUNTIME_DIR / "ori-voice.sock", d, lambda e: None).start()
 
     def _watch_audio(self):
@@ -612,6 +617,10 @@ class Voice:
                        "memory.list": m.what_i_know,
                        "memory.clear": m.forget_everything}[name]()
                 return say, False
+            if name == "briefing":
+                if args.get("greeting"):
+                    self.ui.command("ui.night", mode="off")      # "good morning" also ends night mode
+                return self.briefing(only_once=bool(args.get("greeting"))), False
             if name == "dj.start":
                 return self.dj_start(args.get("mood", "")), False
             if name == "dj.stop":
@@ -691,7 +700,8 @@ class Voice:
             "lights": lambda: ("lights.on" if b(f.get("on", True)) else "lights.off", {}),
             "device": lambda: ("device.named", {"name": str(f.get("name", "")), "on": b(f.get("on", True))}),
             "scene": lambda: ("scene.named", {"name": str(f.get("name", ""))}),
-            "alarm": lambda: ("alarm.add", {"time": intents.parse_time(str(f.get("time", ""))) or "", "days": []}),
+            "alarm": lambda: ("alarm.add", {"time": intents.parse_time(str(f.get("time", ""))) or "", "days": [],
+                                            **({"music": str(f["music"])} if f.get("music") else {})}),
             "timer": lambda: ("timer.start", {"seconds": int(float(f.get("minutes", 0)) * 60)}),
             "stop_alarm": lambda: ("alarm.dismiss", {}),
             "open_app": lambda: ("app.open", {"name": str(f.get("name", "youtube"))}),
@@ -748,6 +758,10 @@ class Voice:
                       else ("ui.night", {"mode": "off"}) if str(f.get("mode")) == "day"
                       else ("ui.theme", {"mode": "dark" if str(f.get("mode")) == "dark" else "light"}),
         })
+        if act == "briefing":
+            return self.briefing()
+        if act == "bus_watch":
+            return self.ui.command("bus.watch", place=str(f.get("place") or "")).get("say", "Okay.")
         if act == "dj":
             return self.dj_start(str(f.get("mood") or ""))
         if act == "bass":
@@ -770,6 +784,72 @@ class Voice:
         # "stop" while an alarm rings should stop the alarm, not the music.
         res = self.ui.command("alarm.dismiss")
         return res.get("say") == "Okay."
+
+    # ---------- speaking up by itself ----------
+    def _announce(self, text, wait=30):
+        """Say something Ori decided to say (not an answer): waits for a conversation to finish."""
+        until = time.monotonic() + wait
+        while (self.busy or self.dj_talking) and time.monotonic() < until:
+            time.sleep(0.5)
+        if not text or self.busy:
+            return
+        log.info("saying: %s", text)
+        self.dj_talking = True       # so Ori's own voice can't wake it
+        try:
+            self.state("speaking", heard="", reply=text)
+            with self._ducked():
+                self.tts.say(self._address(text))
+        finally:
+            self.dj_talking = False
+            self.state("idle")
+
+    def _auto_briefing(self):
+        time.sleep(float(self.cfg.get("briefing_delay", 4)))   # let "Okay" / the alarm stop first
+        text = self.briefing(only_once=True)
+        if text:
+            self._announce(text, wait=60)
+
+    BRIEF_PROMPT = (
+        "You are a warm, witty British butler giving the user their morning briefing out loud. Using ONLY the facts "
+        "given, write 3 to 5 short spoken sentences: a greeting that fits the day, the weather (and whether to take an "
+        "umbrella), today's plans in time order, what's due today, and the bus if one is given. Mention anything coming "
+        "up soon from what you know about the user, such as an exam this week. Skip anything missing or empty. "
+        "No lists, no emoji, no markdown, never say your own name."
+    )
+
+    def briefing(self, only_once=False):
+        """'Good morning' (once a day), 'brief me', or after a wake-up alarm: your day in a few sentences."""
+        import datetime as _dt
+        today = _dt.date.today().isoformat()
+        if only_once and getattr(self, "_briefed_on", "") == today:
+            return "Good morning." if time.localtime().tm_hour < 12 else "Hello again."
+        self._briefed_on = today
+        facts = []
+        for label, cmd, args in (("Calendar", "calendar.day", {"offset": 0}), ("Weather", "weather.now", {}),
+                                 ("To-do", "tasks.list", {"which": "today"}), ("Bus", "bus.next", {}),
+                                 ("Next alarm", "alarm.next", {})):
+            try:
+                r = self.ui.command(cmd, **args)
+            except Exception:
+                continue
+            say = (r.get("say") or "").strip()
+            if r.get("ok") and say and not re.search(r"isn't set up|not set up|no bus stops|sign in", say, re.I):
+                facts.append(f"{label}: {say}")
+        when = time.strftime("%A %-d %B, %-I:%M %p")
+        messages = [{"role": "system", "content": self.BRIEF_PROMPT + "\n\n" + self.memory.context(small=True)},
+                    {"role": "user", "content": f"It is {when}.\n" + "\n".join(facts)}]
+        text = None
+        try:
+            text = self._complete(messages)
+        except Exception as exc:
+            log.info("briefing AI failed: %s", exc)
+        text = self._spoken(text) if text else ""
+        if not text or text.startswith("Hmm") or "{" in text:
+            hour = time.localtime().tm_hour
+            hello = "Good morning." if hour < 12 else "Good afternoon." if hour < 18 else "Good evening."
+            text = " ".join([hello] + [f.split(": ", 1)[1] for f in facts])
+        log.info("briefing: %s", text)
+        return text
 
     # ---------- DJ: Jarvis talks between songs ----------
     DJ_PROMPT = (

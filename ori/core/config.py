@@ -40,6 +40,7 @@ DEFAULTS = {
         "clock_font": "Fredoka",  # "Fredoka" (bubbly) or "Nunito" (rounded, narrower)
         "clock_size": 480,        # digit height in px
         "clock_weight": 8,        # extra digit thickness in px (0 = the plain font)
+        "clock_24h": True,        # the starting choice; the clock face editor remembers yours
         "start_page": "clock",
     },
     "night": {
@@ -78,7 +79,9 @@ DEFAULTS = {
         "poll_seconds": 60,
     },
     # Singapore buses (LTA DataMall). Add places as [[buses.places]] name/stop/walk/icon.
-    "buses": {"enabled": True, "env_file": KEYS_DIR / "lta.env", "key": "", "places": []},
+    "buses": {"enabled": True, "env_file": KEYS_DIR / "lta.env", "key": "", "places": [],
+              "nudge_lead": 1,       # leave-now nudge when you must leave within this many minutes
+              "nudge_voice": True},  # false = only the banner on screen
     # Which smart-home system the Rooms page and "lights off" use: "homeassistant" or "tuya".
     # "auto": Home Assistant once its token is set up, otherwise Tuya.
     "rooms": {"provider": "auto"},
@@ -114,7 +117,11 @@ DEFAULTS = {
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3,
                  "clicks_per_step": 2},   # knobs 1 and 2: clicks needed per move (1 = most sensitive)
     "audio": {"alarm_sound": "", "volume_max": 100,
-              "start_volume": 80},   # volume Ori starts at (0 = leave it); volume_max up to 150 boosts past 100%
+              "start_volume": 80,    # volume Ori starts at (0 = leave it); volume_max up to 150 boosts past 100%
+              # Wake-up music: starts at wake_start_volume and fades up over wake_fade_seconds;
+              # the chime plays instead if music hasn't started after wake_music_timeout seconds.
+              "wake_start_volume": 12, "wake_fade_seconds": 90, "wake_music_timeout": 25,
+              "alarm_briefing": True},   # Jarvis gives the day's briefing after a morning alarm
     "lyrics": {"line_seconds": 3.2, "chaos": 1.0, "style": "stage", "backdrop_motion": False},
     "voice": {
         "enabled": True,

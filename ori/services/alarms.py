@@ -26,7 +26,9 @@ SNOOZE_MIN = 9
 
 class AlarmService(QObject):
     changed = Signal(list, list)   # alarms, timers
-    ringing = Signal(dict)         # {} when silent, else {"kind","label","id"}
+    ringing = Signal(dict)         # {} when silent, else {"kind","label","id","music"}
+    music_wake = Signal(str)       # an alarm that wakes you with music: what to play
+    dismissed = Signal(dict)       # you stopped it (not snoozed): what was ringing
 
     def __init__(self, cfg):
         super().__init__()
@@ -91,7 +93,8 @@ class AlarmService(QObject):
         hh, mm = (int(x) for x in str(a["time"]).split(":")[:2])
         return {"id": a.get("id") or uuid.uuid4().hex[:8], "time": f"{hh:02d}:{mm:02d}",
                 "enabled": bool(a.get("enabled", True)), "days": sorted({int(d) % 7 for d in a.get("days", [])}),
-                "date": a.get("date", ""), "label": a.get("label", "")}
+                "date": a.get("date", ""), "label": a.get("label", ""),
+                "music": str(a.get("music") or "")}   # "" = chime; "liked" or a playlist/mood to wake up to
 
     def _view(self, a):
         days = a["days"]
@@ -109,11 +112,12 @@ class AlarmService(QObject):
         return {**a, "repeat": repeat, "next": nxt.isoformat(timespec="minutes") if nxt else ""}
 
     # ---------- public ----------
-    def add(self, time, days=None, label="", date=""):
-        a = self._normal({"time": time, "days": days or [], "label": label, "date": date})
+    def add(self, time, days=None, label="", date="", music=""):
+        a = self._normal({"time": time, "days": days or [], "label": label, "date": date, "music": music})
         self.alarms.append(a)
         self._save()
-        return f"Alarm set for {self._spoken(a['time'])}."
+        tune = "" if not a["music"] else " with your liked songs" if a["music"] == "liked" else f", with {a['music']} music"
+        return f"Alarm set for {self._spoken(a['time'])}{tune}."
 
     def update(self, id, **fields):
         for i, a in enumerate(self.alarms):
@@ -156,12 +160,15 @@ class AlarmService(QObject):
             "tomorrow" if when.date() == dt.date.today() + dt.timedelta(days=1) else when.strftime("%A"))
         return f"Your next alarm is {day} at {self._spoken(a['time'])}."
 
-    def dismiss(self):
+    def dismiss(self, snoozing=False):
         if not self.active:
             return False
+        was = dict(self.active)
         self._stop_sound()
         self.active = {}
         self.ringing.emit({})
+        if not snoozing:
+            self.dismissed.emit(was)
         return True
 
     def snooze(self):
@@ -169,8 +176,13 @@ class AlarmService(QObject):
             return False
         if self.active.get("kind") == "alarm":
             self._snoozed.append({"ends": dt.datetime.now().timestamp() + SNOOZE_MIN * 60,
-                                  "label": self.active.get("label", "")})
-        return self.dismiss()
+                                  "label": self.active.get("label", ""), "music": self.active.get("music", "")})
+        return self.dismiss(snoozing=True)
+
+    def start_chime(self):
+        """Wake-up music didn't start (Spotify offline?): fall back to the chime."""
+        if self.active:
+            self._start_sound()
 
     # ---------- scheduling ----------
     def _next_fire(self, a, now=None):
@@ -211,7 +223,7 @@ class AlarmService(QObject):
             if not a["days"]:
                 a["enabled"] = False   # one-shot alarm
                 self._save()
-            self._ring("alarm", a.get("label") or "Alarm", a["id"])
+            self._ring("alarm", a.get("label") or "Alarm", a["id"], a.get("music", ""))
 
         epoch = now.timestamp()
         for t in list(self.timers):
@@ -222,15 +234,19 @@ class AlarmService(QObject):
         for s in list(self._snoozed):
             if s["ends"] <= epoch:
                 self._snoozed.remove(s)
-                self._ring("alarm", s["label"] or "Alarm", "snooze")
+                self._ring("alarm", s["label"] or "Alarm", "snooze", s.get("music", ""))
         if len(self._fired) > 200:
             self._fired = {k for k in self._fired if k[1] == stamp}
 
-    def _ring(self, kind, label, id):
-        log.info("ringing %s %s", kind, label)
-        self.active = {"kind": kind, "label": label, "id": id, "since": dt.datetime.now().timestamp()}
+    def _ring(self, kind, label, id, music=""):
+        log.info("ringing %s %s%s", kind, label, f" (music: {music})" if music else "")
+        self.active = {"kind": kind, "label": label, "id": id, "music": music,
+                       "since": dt.datetime.now().timestamp()}
         self.ringing.emit(dict(self.active))
-        self._start_sound()
+        if music:
+            self.music_wake.emit(music)
+        else:
+            self._start_sound()
 
     def _start_sound(self):
         self._stop_sound()
