@@ -8,3 +8,4 @@ token*.json
 credentials.json
 .spotify_cache*
 *.tgz
+ori/qml/shaders/*.qsb

@@ -14,6 +14,7 @@ QtObject {
     // Liquid Glass: set by the wallpaper layer (Wallpaper.qml). backdrop is the wallpaper,
     // already blurred once, so every glass panel can show its patch of it cheaply.
     property Item backdrop: null
+    property Item lensBackdrop: null   // the wallpaper exactly as seen (sharp), for the glass digits to bend
     property bool wallOn: false
     readonly property color glass:   wallOn ? (dark ? Qt.rgba(0.14, 0.14, 0.17, 0.40) : Qt.rgba(1, 1, 1, 0.38))
                                             : (dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.72))

@@ -40,9 +40,10 @@ Item {
     Component.onCompleted: {
         if (!isSoft) shown.source = picture   // the first picture (later ones arrive through onPictureChanged)
         Theme.backdrop = frosted
+        Theme.lensBackdrop = seen
         Theme.wallOn = Qt.binding(function() { return wall.showing })
     }
-    Component.onDestruction: { Theme.backdrop = null; Theme.wallOn = false }
+    Component.onDestruction: { Theme.backdrop = null; Theme.lensBackdrop = null; Theme.wallOn = false }
 
     // Two images that cross-fade when the picture changes (song, time of day).
     property bool flip: false
@@ -102,7 +103,12 @@ Item {
     }
 
     // What you see: the picture (album art is shown blurred, it's tiny and would look soft
-    // sharp anyway), under a veil so text on top stays readable.
+    // sharp anyway), under a veil so text on top stays readable. Kept as one layer so the
+    // glass digits can look *through* it (they bend exactly what's behind them).
+    Item {
+        id: seen
+        anchors.fill: parent
+        layer.enabled: Theme.lensBackdrop === seen
     MultiEffect {
         anchors.fill: parent
         visible: wall.picture !== ""
@@ -119,6 +125,7 @@ Item {
              : wall.isSoft ? (Theme.dark ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(1, 1, 1, 0.12))
              : Theme.dark ? Qt.rgba(0, 0, 0, 0.38) : Qt.rgba(1, 1, 1, 0.30)
         Behavior on color { ColorAnimation { duration: 600 } }
+    }
     }
 
     // The frosted copy every glass surface samples: blurred once, not per panel.

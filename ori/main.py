@@ -581,6 +581,11 @@ def main():
     server.start()
 
     # ---------- QML ----------
+    try:                                   # bake the glass shader (first start after an update)
+        from ori.core import shaders
+        shaders.compile_all()
+    except Exception as exc:
+        log.warning("shaders: %s", exc)
     engine = QQmlApplicationEngine()
     engine.warnings.connect(lambda ws: [log.warning("QML: %s", w.toString()) for w in ws])
     engine.rootContext().setContextProperty("ori", bridge)

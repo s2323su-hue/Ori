@@ -453,8 +453,9 @@ Item {
                     property var source: null      // the digit's shape, handed over by the layer
                     Loader {
                         anchors.fill: parent
-                        source: "GlassFace.qml"
+                        source: "GlassLens.qml"          // real glass (shader); GlassFace.qml if that can't load
                         onLoaded: item.shape = Qt.binding(function() { return fx.source })
+                        onStatusChanged: if (status === Loader.Error && String(source).indexOf("GlassLens") >= 0) source = "GlassFace.qml"
                     }
                 }
             }
