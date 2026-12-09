@@ -216,6 +216,8 @@ class Bridge(QObject):
                          "colour": "palette", "seconds": False, "h24": bool(d.get("clock_24h", True)),
                          "date": True, "weather": True, "widgets": True, "motion": True}
         self._clockFace = dict(face_defaults)
+        self._nightSettings = dict(cfg.get("night", {}))
+        self._nightSchedule = bool(self._nightSettings.get("enabled", True))
         self._restore_ui_state()
         self._clockFace = {**face_defaults, **self._clockFace}   # new options get their defaults
         self._clockWeight = float(d.get("clock_weight", 8))
@@ -223,8 +225,6 @@ class Bridge(QObject):
         self._clockFont = str(d.get("clock_font", "Fredoka"))
         self._night = False
         self._nightMode = "auto"        # "auto" | "on" | "off"
-        self._nightSettings = dict(cfg.get("night", {}))
-        self._nightSchedule = bool(self._nightSettings.get("enabled", True))
         self._backlight = _Backlight()
         self._ui_thread = threading.current_thread()
         self._invoke.connect(self._run_invoke, Qt.QueuedConnection)
@@ -274,14 +274,18 @@ class Bridge(QObject):
         except (OSError, ValueError):
             return
         for name in self.REMEMBER:
-            if name in saved and type(saved[name]) is type(getattr(self, "_" + name)):
+            # Only a setting that already has its default (and the same type) is restored, so a
+            # saved value can never stop Ori starting.
+            current = getattr(self, "_" + name, None)
+            if current is not None and name in saved and type(saved[name]) is type(current):
                 setattr(self, "_" + name, saved[name])
 
     def _save_ui_state(self):
         import json
         try:
-            self._state_file().write_text(json.dumps({n: getattr(self, "_" + n) for n in self.REMEMBER}))
-        except OSError:
+            self._state_file().write_text(json.dumps({n: getattr(self, "_" + n) for n in self.REMEMBER
+                                                      if hasattr(self, "_" + n)}))
+        except (OSError, TypeError, ValueError):
             pass
 
     # ---------- run on UI thread (used by the socket server) ----------

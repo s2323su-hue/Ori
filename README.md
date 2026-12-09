@@ -167,7 +167,7 @@ Anything else goes to the AI, which either picks one of Ori's actions or answers
 
 **Bass-heavy music.** Music (Spotify, videos) goes through an equaliser that boosts the bass (+8 dB below ~110 Hz, a little punch at 60 Hz, a touch of treble), with the overall level lowered first so it doesn't distort. Ori's own voice skips it. Say "more bass", "less bass", "bass to 10", "bass boost off" or "normal sound"; Ori remembers the level. It runs as a small PipeWire filter (`ori_eq`) started by the voice service; set `eq = false` or `eq_bass` under `[voice]`.
 
-**Volume.** Ori starts at `start_volume` (80) under `[audio]` and remembers the last level you set, including after the voice service restarts.
+**Volume.** Ori remembers the last volume you used and comes back at it after a restart or a reboot. `start_volume` (80) under `[audio]` is only used the very first time.
 
 **Only your voice.** Ori can learn your voice so that people in videos, on the TV or in songs can't give it commands. Set up once with `bash ~/ori-next/ori/tools/setup_voice_id.sh` (installs sherpa-onnx; the ~30 MB CAM++ voice model downloads on the next start), then say "Hey Jarvis, learn my voice" and answer five short prompts. After that, every request is compared with your voiceprint and quietly ignored if it isn't you (the log shows `voice match 0.xx`). Holding knob 3 skips the check. "Forget my voice" turns it off. Tune with `voice_match` (0.40; higher = stricter) under `[voice]`, or `voice_id = false` to disable.
 

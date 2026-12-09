@@ -134,9 +134,17 @@ def main():
     rooms = make_rooms(cfg, net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))
-    if int(cfg["audio"].get("start_volume", 0) or 0) > 0:
-        # A little later, so the echo canceller (made by the voice service) exists first.
-        QTimer.singleShot(8000, lambda: volume.set(int(cfg["audio"]["start_volume"])))
+    # Start at the volume you last used (saved by the volume service); start_volume is only
+    # for the very first start. A little later, so the echo canceller (made by the voice
+    # service) exists first.
+    try:
+        last = int((config.STATE_DIR / "volume").read_text().strip())
+    except (OSError, ValueError):
+        last = 0
+    first = last if last > 0 else int(cfg["audio"].get("start_volume", 0) or 0)
+    if first > 0:
+        log.info("volume: starting at %d%s", first, " (last used)" if last > 0 else "")
+        QTimer.singleShot(8000, lambda: volume.set(first))
     apps = AppService(cfg["apps"], builtin_ok=web_ok)
     knobs = EncoderService(cfg["encoders"]["port"], cfg["encoders"]["baud"])
     voice = IPCClient(config.RUNTIME_DIR / "ori-voice.sock", timeout=2)

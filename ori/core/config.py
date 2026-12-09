@@ -118,7 +118,7 @@ DEFAULTS = {
     "encoders": {"port": "/dev/ttyUSB0", "baud": 9600, "volume_step": 3,
                  "clicks_per_step": 2},   # knobs 1 and 2: clicks needed per move (1 = most sensitive)
     "audio": {"alarm_sound": "", "volume_max": 100,
-              "start_volume": 80,    # volume Ori starts at (0 = leave it); volume_max up to 150 boosts past 100%
+              "start_volume": 80,    # the first start only; after that Ori uses your last volume (0 = leave it); volume_max up to 150 boosts past 100%
               # Wake-up music: starts at wake_start_volume and fades up over wake_fade_seconds;
               # the chime plays instead if music hasn't started after wake_music_timeout seconds.
               "wake_start_volume": 12, "wake_fade_seconds": 90, "wake_music_timeout": 25,
