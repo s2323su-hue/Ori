@@ -130,6 +130,10 @@ DEFAULTS = {
         "mic_source": "ori_aec_mic",
         # Memory (~/.local/share/ori/memory.json): the conversation so far, lasting facts
         # about you, and a diary of past chats. learn = let the AI pick facts out by itself.
+        # DJ mode: Jarvis talks between songs every N songs, with the music turned down to dj_duck_to %.
+        "dj_talk_every": 2, "dj_duck_to": 35,
+        # Turn the music down (to duck_to %) while Ori answers you, instead of talking over it.
+        "duck_music": True, "duck_to": 30,
         "memory": {"learn": True, "session_gap": 30, "conversation_turns": 10, "max_facts": 80, "max_diary": 60},
         "echo_cancel": True,
         "eq": True,                  # bass-heavy equaliser for music (not Ori's voice)

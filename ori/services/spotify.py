@@ -49,6 +49,7 @@ class SpotifyService(QObject):
         self._repeat = RepeatFilter(log)
         self.can_browse = False
         self._device_id = None
+        self.dj = {"on": False, "tracks": [], "mood": "", "misses": 0, "extending": False}
         threading.Thread(target=self._run, name="spotify", daemon=True).start()
 
     # ---------- public (any thread) ----------
@@ -93,6 +94,7 @@ class SpotifyService(QObject):
         Looks in your own playlists first, then searches Spotify. Returns what Ori says.
         """
         query, kind = (query or "").strip(), (kind or "").strip().lower()
+        self.dj["on"] = False            # you picked something: Jarvis stops DJing
         sp = self._client_or_none()
         if sp is None:
             return "Spotify isn't signed in yet."
@@ -331,9 +333,20 @@ class SpotifyService(QObject):
                 kw["context_uri"] = a["uri"]      # album / artist / playlist
             self._start_here(sp, **kw)
             return
+        if action == "dj_more" and sp is not None:
+            self._dj_more(sp)
+            return
         if action == "queue" and sp is not None:
             dev = self._local_device(sp)
             sp.add_to_queue(arg, device_id=dev)
+            return
+        if action == "shuffle_quiet" and sp is not None:
+            try:
+                sp.shuffle(arg, device_id=self._device_id)
+            except Exception as exc:
+                if getattr(exc, "http_status", None) == 429:
+                    raise
+                log.info("couldn't set shuffle: %s", exc)
             return
         if action == "shuffle" and sp is not None:
             sp.shuffle(arg, device_id=self._local_device(sp))
@@ -572,6 +585,7 @@ class SpotifyService(QObject):
             sp.start_playback(device_id=dev, **kw)
 
     def play_uri(self, uri, context_uri="", uris=None):
+        self.dj["on"] = False
         self._jobs.put(("play_uri", {"uri": uri, "context_uri": context_uri, "uris": uris or []}))
         self._wake.set()
         return ""
@@ -585,3 +599,134 @@ class SpotifyService(QObject):
         self._jobs.put(("shuffle", bool(on)))
         self._wake.set()
         return ""
+
+    # ---------- DJ mode ----------
+    # Spotify's own DJ doesn't work on Soloist, so Jarvis is the DJ: Ori picks a set from
+    # your music, plays it on the clock, and the voice service talks between songs.
+    def dj_start(self, mood=""):
+        mood = (mood or "").strip()
+        sp = self._client_or_none()
+        if sp is None:
+            return {"ok": False, "say": "Spotify isn't signed in yet."}
+        try:
+            tracks = self._dj_pick(sp, mood)
+        except Exception as exc:
+            log.warning("DJ pick failed: %s", exc)
+            return {"ok": False, "say": "Sorry, I couldn't reach Spotify."}
+        if len(tracks) < 3:
+            return {"ok": False, "say": "I couldn't find enough music for a DJ set."
+                    + ("" if self.can_browse else " Ori needs the full Spotify sign-in for that.")}
+        self.dj = {"on": True, "tracks": tracks, "mood": mood, "misses": 0, "extending": False}
+        self._jobs.put(("play_uri", {"uri": "", "context_uri": "", "uris": [t["uri"] for t in tracks]}))
+        self._jobs.put(("shuffle_quiet", False))   # keep Jarvis's running order
+        self._fast_until = time.monotonic() + 8
+        self._wake.set()
+        log.info("DJ set: %d songs%s", len(tracks), f" ({mood})" if mood else "")
+        return {"say": "", "first": tracks[0], "next": tracks[1], "count": len(tracks)}
+
+    def dj_stop(self):
+        was = self.dj["on"]
+        self.dj["on"] = False
+        return "DJ off. The music carries on." if was else "I'm not DJing right now."
+
+    def dj_state(self):
+        d, s = self.dj, self.state
+        if not d["on"]:
+            return {"on": False}
+        cur = s.get("track_id") or ""
+        idx = next((i for i, t in enumerate(d["tracks"]) if t["id"] == cur or
+                    (t["title"] == s.get("title") and t["artist"].split(",")[0] in (s.get("artist") or ""))), -1)
+        if s.get("active") and cur and idx < 0:
+            d["misses"] += 1
+            if d["misses"] >= 4:               # something else is playing now: stop DJing quietly
+                d["on"] = False
+                log.info("DJ off: you're playing something else")
+                return {"on": False}
+        else:
+            d["misses"] = 0
+        progress = s.get("progress_ms", 0)
+        if s.get("playing"):
+            progress += int((time.time() - s.get("stamp", time.time())) * 1000)
+        if idx >= len(d["tracks"]) - 3 and not d["extending"]:
+            d["extending"] = True
+            self._jobs.put(("dj_more", None))
+            self._wake.set()
+        return {"on": True, "playing": bool(s.get("playing")), "index": idx, "mood": d["mood"],
+                "current": d["tracks"][idx] if idx >= 0 else {"id": cur, "title": s.get("title", ""), "artist": s.get("artist", "")},
+                "next": d["tracks"][idx + 1] if 0 <= idx < len(d["tracks"]) - 1 else None,
+                "progress_ms": progress, "remaining_ms": max(0, s.get("duration_ms", 0) - progress)}
+
+    def _dj_more(self, sp):
+        d = self.dj
+        try:
+            have = {t["uri"] for t in d["tracks"]}
+            more = [t for t in self._dj_pick(sp, d["mood"]) if t["uri"] not in have][:15]
+            for t in more:
+                sp.add_to_queue(t["uri"], device_id=self._device_id)
+            d["tracks"] += more
+            log.info("DJ: queued %d more songs", len(more))
+        except Exception as exc:
+            log.info("DJ couldn't add more songs: %s", exc)
+        finally:
+            d["extending"] = False
+
+    def _dj_pick(self, sp, mood, size=40):
+        """A mixed set: for a mood, matching playlists (yours first); otherwise your top songs,
+        liked songs, recent plays and a few of your playlists. No artist twice in a row."""
+        import random
+        pool = {}
+        def add(t, src):
+            if not t or t.get("is_local") or not str(t.get("uri", "")).startswith("spotify:track:"):
+                return
+            pool.setdefault(t["uri"], {"uri": t["uri"], "id": t.get("id") or "", "title": t.get("name") or "",
+                                       "artist": ", ".join(a.get("name", "") for a in (t.get("artists") or [])[:2]),
+                                       "src": src})
+        def safe(fn):
+            try:
+                fn()
+            except Exception as exc:
+                log.info("DJ source skipped: %s", exc)
+        def playlist_tracks(pid, n, src):
+            try:
+                rows = (sp.playlist_items(pid, limit=50, additional_types=("track",)) or {}).get("items", [])
+            except Exception:
+                rows = (sp._get(f"playlists/{pid}/items", limit=50) or {}).get("items", [])
+            rows = [r.get("track") or r.get("item") for r in rows]
+            random.shuffle(rows)
+            for t in rows[:n]:
+                add(t, src)
+        mine = []
+        if self.can_browse:
+            safe(lambda: mine.extend(p for p in (sp.current_user_playlists(limit=50) or {}).get("items", []) if p))
+        if mood:
+            words = [w for w in mood.casefold().split() if len(w) > 2] or [mood.casefold()]
+            for p in [p for p in mine if any(w in (p.get("name") or "").casefold() for w in words)][:3]:
+                safe(lambda p=p: playlist_tracks(p["id"], 20, "your playlist"))
+            def search_lists():
+                lists = [p for p in ((sp.search(q=mood, type="playlist", limit=4) or {}).get("playlists") or {}).get("items") or [] if p]
+                for p in lists[:3]:
+                    safe(lambda p=p: playlist_tracks(p["id"], 15, "playlist"))
+            safe(search_lists)
+            safe(lambda: [add(t, "search") for t in ((sp.search(q=mood, type="track", limit=20) or {}).get("tracks") or {}).get("items") or []])
+        if not mood or len(pool) < 15:
+            if self.can_browse:
+                for rng in ("short_term", "medium_term"):
+                    safe(lambda rng=rng: [add(t, "top") for t in (sp.current_user_top_tracks(limit=25, time_range=rng) or {}).get("items", [])])
+                def liked():
+                    rows = (sp.current_user_saved_tracks(limit=50, offset=random.choice((0, 0, 50, 100))) or {}).get("items", [])
+                    random.shuffle(rows)
+                    for r in rows[:20]:
+                        add(r.get("track"), "liked")
+                safe(liked)
+                safe(lambda: [add(r.get("track"), "recent") for r in (sp.current_user_recently_played(limit=20) or {}).get("items", [])])
+                for p in random.sample(mine, min(3, len(mine))):
+                    safe(lambda p=p: playlist_tracks(p["id"], 10, "your playlist"))
+        tracks = list(pool.values())
+        random.shuffle(tracks)
+        ordered = []
+        while tracks and len(ordered) < size:
+            last = ordered[-1]["artist"] if ordered else None
+            pick = next((t for t in tracks if t["artist"] != last), tracks[0])
+            tracks.remove(pick)
+            ordered.append(pick)
+        return ordered

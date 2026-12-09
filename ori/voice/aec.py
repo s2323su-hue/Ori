@@ -86,6 +86,13 @@ def keep_streams_on_canceller(eq=False):
     return moved
 
 
+def duck_players(percent):
+    """Turn the music itself down (not Ori's voice) while Jarvis talks over it; 100 puts it back."""
+    for sid, _sink, _app, is_ori in _player_streams():
+        if not is_ori:
+            _pactl("set-sink-input-volume", sid, f"{int(percent)}%")
+
+
 def unmute(mic=None):
     """Make sure neither the ReSpeaker nor the echo-cancelled mic is muted or at 0%."""
     for src in filter(None, [mic or _pick_mic({}), MIC]):

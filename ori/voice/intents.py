@@ -111,6 +111,21 @@ def _(m, t): return "music.previous", {}
 @rule(r"what('s| is) (this|playing|this song)|what song is (this|playing)|who sings this")
 def _(m, t): return "music.what", {}
 
+# ---------- DJ (Jarvis talks between songs) ----------
+@rule(r"\b(stop|end|turn off|cancel|no more)( the)? (dj|deejay)( mode)?\b|\b(dj|deejay)( mode)? off\b|stop (being my|djing)")
+def _(m, t): return "dj.stop", {}
+
+@rule(r"^(?:can you |could you |will you )?(?:(?:play|start|put on|turn on)(?: the| my| a)? (?:dj|deejay)(?: mode| set)?|"
+      r"(?:dj|deejay) mode(?: on)?|be (?:my|the|our) (?:dj|deejay)|dj for (?:me|us)|dj time|let'?s dj)"
+      r"(?:\s*(?:with|for|of|playing)?\s*(?:something |some )?(.+?))?(?: please)?$")
+def _(m, t):
+    mood = (m.group(1) or "").strip()
+    mood = re.sub(r"^(on|please|mode|tonight|now)$", "", mood)
+    return "dj.start", {"mood": mood}
+
+@rule(r"^(?:dj|deejay) (?:something |some )?(.+)$")
+def _(m, t): return "dj.start", {"mood": m.group(1).strip()}
+
 def music_request(q, shuffle=None):
     """Turn what follows "play" into a Spotify request: song, artist, album, playlist or liked songs."""
     q = re.sub(r"\s+(on|from|in) spotify$|\s+(please|for me)$", "", q.strip())

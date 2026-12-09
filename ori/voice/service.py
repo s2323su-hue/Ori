@@ -9,6 +9,7 @@
 
 Turn the AI fallback off with [voice] use_ai_fallback = false; commands keep working.
 """
+import contextlib
 import json
 import re
 import logging
@@ -44,6 +45,7 @@ Skills:
 music_play {"query": text, "kind": "song"|"artist"|"album"|"playlist"|"liked"} - play anything on Spotify; moods/genres/activities = kind "playlist"
 music_control {"action": "pause"|"resume"|"next"|"previous"|"shuffle_on"|"shuffle_off"}
 what_song - what's playing now
+dj {"mood": text or ""} - Jarvis DJs: plays a set and talks between songs (DJ, "be my DJ", "DJ something upbeat")
 volume {"level": 0-100} or {"change": "up"|"down"|"mute"}
 calendar {"day": "today"|"tomorrow"|"monday".."sunday"} - plans, schedule, events, meetings, free or busy
 tasks_read - to-do list, homework, what needs doing
@@ -199,6 +201,9 @@ class Voice:
         self.own_audio = False                 # Ori is playing music or a video itself
         self.own_audio_at_wake = False
         self._last_threshold = 0.0
+        self.busy = False                      # in a conversation: the DJ waits
+        self.dj_talking = False                # Jarvis is talking over the music
+        self.dj_active = False
         threading.Thread(target=self._watch_audio, name="audio-state", daemon=True).start()
 
         log.info("loading models…")
@@ -213,6 +218,7 @@ class Voice:
         self.eq = Equaliser(cfg)
         self.eq.start()
         log.info("ready")
+        threading.Thread(target=self._dj_loop, name="dj", daemon=True).start()
 
         # Little socket so the display can say "talk now" / "cancel".
         d = Dispatcher()
@@ -369,7 +375,7 @@ class Voice:
             best = max(best, score)
             # A real "Hey Ori" scores high for a few frames in a row; a word on the TV
             # that only sounds a bit like it usually blips for one.
-            hits = hits + 1 if score >= threshold else 0
+            hits = hits + 1 if score >= threshold and not self.dj_talking else 0
             if hits >= (1 if self.own_audio else need):
                 log.info("wake word (%.2f, %d frames)", score, hits)
                 self.own_audio_at_wake = self.own_audio
@@ -379,6 +385,14 @@ class Voice:
 
     def converse(self, manual=False):
         """One exchange, plus follow-ups while Ori is asking you something."""
+        follow_up = False
+        self.busy = True
+        try:
+            self._converse(manual)
+        finally:
+            self.busy = False
+
+    def _converse(self, manual):
         follow_up = False
         for _ in range(4):
             self.cancelled.clear()
@@ -419,7 +433,8 @@ class Voice:
             reply = self._address(reply)
             if reply:
                 self.state("speaking", heard=text, reply=reply)
-                self.tts.say(reply)
+                with self._ducked():
+                    self.tts.say(reply)
             if not keep_listening or self.cancelled.is_set():
                 break
             follow_up = True
@@ -597,6 +612,11 @@ class Voice:
                        "memory.list": m.what_i_know,
                        "memory.clear": m.forget_everything}[name]()
                 return say, False
+            if name == "dj.start":
+                return self.dj_start(args.get("mood", "")), False
+            if name == "dj.stop":
+                self.dj_active = False
+                return self.ui.command("music.dj_stop").get("say", ""), False
             if name == "voice.next":
                 return self.tts.next_voice(args.get("name")), False
             if name == "voice.keep":
@@ -728,6 +748,8 @@ class Voice:
                       else ("ui.night", {"mode": "off"}) if str(f.get("mode")) == "day"
                       else ("ui.theme", {"mode": "dark" if str(f.get("mode")) == "dark" else "light"}),
         })
+        if act == "dj":
+            return self.dj_start(str(f.get("mood") or ""))
         if act == "bass":
             change = str(f.get("change", "more")).lower()
             return self.eq.handle(change if change in ("more", "less", "on", "off") else "more")
@@ -748,6 +770,99 @@ class Voice:
         # "stop" while an alarm rings should stop the alarm, not the music.
         res = self.ui.command("alarm.dismiss")
         return res.get("say") == "Okay."
+
+    # ---------- DJ: Jarvis talks between songs ----------
+    DJ_PROMPT = (
+        "You are a witty, warm British butler who is also the DJ on the user's smart clock, speaking out loud between songs. "
+        "Write ONE short line (at most 22 words) that leads into the next song, naming its title and artist naturally. "
+        "Vary it: sometimes a fun fact you're sure of, a nod to the time of day or the weather, the mood, or something you know "
+        "about the user (gently, only if it fits). Never say your own name, never use emoji, no quotation marks."
+    )
+
+    @contextlib.contextmanager
+    def _ducked(self, percent=None):
+        """Music goes quieter (not off) while Ori speaks over it."""
+        from . import aec
+        duck = self.own_audio and self.cfg.get("duck_music", True)
+        if duck:
+            aec.duck_players(percent if percent is not None else int(self.cfg.get("duck_to", 30)))
+        try:
+            yield
+        finally:
+            if duck:
+                aec.duck_players(100)
+
+    def _dj_line(self, track, opening=False, prev=None, mood=""):
+        hour = time.localtime().tm_hour
+        when = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening" if hour < 23 else "late night"
+        ask = (f"It's {time.strftime('%A')} {when}, {time.strftime('%-I:%M %p')}. "
+               + (f"The set's mood: {mood}. " if mood else "")
+               + ("This is the very start of your DJ set: greet the user briefly and introduce the first song. " if opening
+                  else f"The song that just ended: {prev['title']} by {prev['artist']}. " if prev else "")
+               + f"Next song: {track['title']} by {track['artist']}.")
+        messages = [{"role": "system", "content": self.DJ_PROMPT + "\n\n" + self.memory.context(small=True)},
+                    {"role": "user", "content": ask}]
+        line = None
+        try:
+            line = self._complete(messages)
+        except Exception as exc:
+            log.info("DJ line failed: %s", exc)
+        line = self._spoken(line) if line else ""
+        if not line or line.startswith("Hmm") or "{" in line:
+            line = (f"Good {when}. Let's begin with {track['title']} by {track['artist']}." if opening
+                    else f"Up next, {track['title']} by {track['artist']}.")
+        return line.strip('"')
+
+    def dj_start(self, mood=""):
+        res = self.ui.command("music.dj_start", mood=mood)
+        if not res.get("ok") or not res.get("first"):
+            return res.get("say") or "Sorry, I couldn't start the DJ."
+        self._dj_first = res["first"]["id"]
+        self.dj_active = True
+        self.dj_mood = mood
+        return self._dj_line(res["first"], opening=True, mood=mood)
+
+    def _dj_talk(self, line):
+        if self.busy:
+            return
+        log.info("DJ: %s", line)
+        self.dj_talking = True
+        try:
+            self.state("speaking", heard="", reply=line)
+            with self._ducked(int(self.cfg.get("dj_duck_to", 35))):
+                self.tts.say(line)
+        finally:
+            self.dj_talking = False
+            self.state("idle")
+
+    def _dj_loop(self):
+        """While DJ mode is on: write the next song's intro near the end of a song, then say it
+        over the start of the next one (music turned down), every few songs."""
+        every = max(1, int(self.cfg.get("dj_talk_every", 2)))
+        said_for, lines, quiet_checks = None, {}, 0
+        while True:
+            time.sleep(2 if self.dj_active else 15)
+            try:
+                st = self.ui.command("music.dj_state")
+            except Exception:
+                continue
+            if not st.get("on"):
+                if self.dj_active:
+                    log.info("DJ mode ended")
+                self.dj_active, said_for, lines = False, None, {}
+                continue
+            self.dj_active = True
+            cur, nxt, idx = st.get("current") or {}, st.get("next"), int(st.get("index", -1))
+            if said_for is None:
+                said_for = getattr(self, "_dj_first", None) or cur.get("id")
+            # Get the next intro ready ~30 s before this song ends, so Jarvis speaks right on cue.
+            if nxt and (idx + 1) % every == 0 and nxt["id"] not in lines and st.get("remaining_ms", 1e9) < 30000:
+                lines[nxt["id"]] = self._dj_line(nxt, prev=cur, mood=getattr(self, "dj_mood", ""))
+            if cur.get("id") and cur["id"] != said_for:
+                said_for = cur["id"]
+                line = lines.pop(cur["id"], None)
+                if line and st.get("playing") and st.get("progress_ms", 0) < 20000:
+                    self._dj_talk(line)
 
     def ask_ai(self, text):
         self.memory.new_session_if_idle(self._complete)   # a long gap: file the last chat in the diary
