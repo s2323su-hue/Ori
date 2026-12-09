@@ -22,7 +22,9 @@ Item {
         : hour >= 5.5 && hour < 9 ? "morning" : hour >= 9 && hour < 17 ? "day"
         : hour >= 17 && hour < 19.5 ? "sunset" : "night"
     readonly property string forestUrl: Qt.resolvedUrl("../assets/forest/" + scene + ".jpg")
-    readonly property string mode: ori.wallpaper || "auto"
+    // Only the Liquid Glass theme has a wallpaper; there, "off" still means the soft glows.
+    readonly property string mode: ori.style !== "glass" ? "off"
+                                 : (!ori.wallpaper || ori.wallpaper === "off") ? "soft" : ori.wallpaper
     readonly property string picture: {
         if (mode === "off") return ""
         if (mode === "album") return art || ""

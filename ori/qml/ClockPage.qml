@@ -135,7 +135,7 @@ Item {
     }
     readonly property bool focusOn: ori.focus.running === true
     // Glass palette: frosted-glass digits over the wallpaper (needs a wallpaper to look like glass).
-    readonly property bool glassOn: ori.palette === "glass" && Theme.wallOn && !Theme.red
+    readonly property bool glassOn: ori.style === "glass" && Theme.wallOn && !Theme.red
 
     // Quick view: a glass tile for each part of Ori. Tap one to open its page.
     readonly property var np: ori.nowPlaying || ({})

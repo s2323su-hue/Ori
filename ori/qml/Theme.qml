@@ -29,10 +29,10 @@ QtObject {
         "coral": { "light": ["#f0544f", "#ff8a65", "#f26b5b", "#ffab91"], "dark": ["#ff6b5e", "#ff9a7a", "#ff7d6b", "#ffb59e"] },
         "mint":  { "light": ["#12a37a", "#4fd1a5", "#1db88a", "#7ee0bd"], "dark": ["#2ee6a6", "#7cf2c8", "#3fe0a8", "#a3f7d8"] },
         "lilac": { "light": ["#7c5cff", "#a98bff", "#8a6dff", "#c4b0ff"], "dark": ["#9b7dff", "#c2a8ff", "#a68dff", "#d6c8ff"] },
-        // Glass: the clock digits become frosted glass over the wallpaper (see GlassFace.qml).
+        // Kept for anyone who picked the old "glass" palette; the glass look is now a theme.
         "glass": { "light": ["#2f6fe4", "#5b8ff0", "#3b7be9", "#7aa6f5"], "dark": ["#8fb4ff", "#b3ccff", "#9dbdff", "#c9dbff"] }
     })
-    readonly property var paletteNames: ["blue", "coral", "mint", "lilac", "glass"]
+    readonly property var paletteNames: ["blue", "coral", "mint", "lilac"]
     readonly property var digits: red ? ["#ff3b30", "#e0352b", "#ff453a", "#c92f26"]
                                       : (palettes[ori.palette] || palettes["blue"])[dark ? "dark" : "light"]
     readonly property color accent: digits[0]

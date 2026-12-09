@@ -32,6 +32,7 @@ DEFAULTS = {
     "display": {
         "theme": "auto",          # "auto" | "light" | "dark"
         "show_cursor": False,
+        "style": "bubble",        # bubble (the original) | glass (Liquid Glass)
         "wallpaper": "auto",      # off | forest | album | photo | auto (your photo: ~/.local/share/ori/wallpaper.jpg)     # true to see the mouse pointer (e.g. with a mouse plugged in)
         "dark_from": "19:00",     # used when theme = auto
         "dark_until": "07:00",

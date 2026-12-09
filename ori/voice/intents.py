@@ -167,8 +167,14 @@ def _(m, t):
             return "ui.wallpaper", {"mode": mode}
     return "ui.wallpaper", {"mode": "next"}
 
-@rule(r"\bglass (clock|digits|mode|look)\b|\b(make|turn) (it|the clock) glass\b")
-def _(m, t): return "ui.palette", {"name": "glass"}
+@rule(r"\b(liquid )?glass (clock|digits|mode|look|theme|style)\b|\bliquid glass\b|\b(make|turn) (it|the clock|everything) glass\b")
+def _(m, t): return "ui.style", {"mode": "glass"}
+
+@rule(r"\b(bubble|bubbly|original|normal|classic|old) (theme|style|look|clock|mode)\b|\b(turn off|no more|stop) (the )?(liquid )?glass\b")
+def _(m, t): return "ui.style", {"mode": "bubble"}
+
+@rule(r"\b(switch|change|swap) (the )?(theme|style)\b")
+def _(m, t): return "ui.style", {"mode": "toggle"}
 
 # ---------- Ori's own voice ----------
 @rule(r"(change|switch|try|use)( to)?( a| your| another| the next| the)?( different| new| other| \w+)? voice|next voice")

@@ -56,7 +56,7 @@ lights {"on": true|false} | device {"name": text, "on": true|false} | scene {"na
 watch {"app": "youtube"|"netflix"|"disney plus"} | close_app
 show_page {"page": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"tasks"|"alarms"|"focus"}
 focus {"action": "start"|"stop"|"break"|"garden"}
-screen {"mode": "dark"|"light"|"night"|"day"}
+screen {"mode": "dark"|"light"|"night"|"day"|"glass"|"bubble"} - glass = Liquid Glass theme, bubble = the original theme
 bass {"change": "more"|"less"|"on"|"off"} - the music equaliser
 chat {"say": one short, warm sentence} - ONLY for general questions and small talk none of the skills above can answer
 
@@ -704,7 +704,8 @@ class Voice:
             "watch": lambda: ("app.open", {"name": str(f.get("app") or f.get("name") or "youtube")}),
             "show_page": lambda: ("ui.page", {"page": str(f.get("page") or f.get("name") or "clock")}),
             "focus": lambda: ("focus.garden", {}) if str(f.get("action")) == "garden" else table_focus(),
-            "screen": lambda: ("ui.night", {"mode": "on"}) if str(f.get("mode")) == "night"
+            "screen": lambda: ("ui.style", {"mode": str(f.get("mode"))}) if str(f.get("mode")) in ("glass", "bubble")
+                      else ("ui.night", {"mode": "on"}) if str(f.get("mode")) == "night"
                       else ("ui.night", {"mode": "off"}) if str(f.get("mode")) == "day"
                       else ("ui.theme", {"mode": "dark" if str(f.get("mode")) == "dark" else "light"}),
         })

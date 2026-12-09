@@ -40,6 +40,10 @@ class Bridge(QObject):
     palette = _prop(str, "_palette", paletteChanged)
     # Wallpaper behind every page: "off", "forest" (by time of day), "album" (blurred
     # album art while music plays), "photo" (your own), "auto" (album while playing, else photo/forest).
+    # Theme: "bubble" (the original: plain background, coloured bubbly digits) or
+    # "glass" (Liquid Glass: wallpaper behind everything, glass panels, glass digits).
+    styleChanged = Signal()
+    style = _prop(str, "_style", styleChanged)
     wallpaperChanged = Signal()
     wallpaper = _prop(str, "_wallpaper", wallpaperChanged)
     wallpaperPhotoChanged = Signal()
@@ -151,6 +155,7 @@ class Bridge(QObject):
         self._page = d.get("start_page", "clock")
         self._themeMode = d.get("theme", "auto")
         self._palette = d.get("palette", "blue")
+        self._style = d.get("style", "bubble")
         self._wallpaper = d.get("wallpaper", cfg["display"].get("wallpaper", "auto"))
         self._wallpaperPhoto = self._find_wallpaper_photo()
         self._dark = False
@@ -208,7 +213,7 @@ class Bridge(QObject):
 
     # ---------- generic setter ----------
     # Choices made on the screen are remembered across restarts.
-    REMEMBER = ("wallpaper", "palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden")
+    REMEMBER = ("style", "wallpaper", "palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden")
 
     def set(self, name, value):
         if getattr(self, "_" + name) != value:

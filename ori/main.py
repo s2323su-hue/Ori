@@ -402,11 +402,22 @@ def main():
             return "I don't know that wallpaper."
         bridge.set("wallpaperPhoto", bridge._find_wallpaper_photo())
         bridge.set("wallpaper", mode)
+        if mode != "off" and bridge._style != "glass":
+            bridge.set("style", "glass")          # a wallpaper only shows in the Liquid Glass theme
         return {"auto": "Wallpaper follows the music.", "soft": "Soft colour wallpaper.",
                 "album": "Album art wallpaper.", "forest": "Forest wallpaper.",
                 "photo": "Your photo." if bridge._wallpaperPhoto else "Put a photo at ~/.local/share/ori/wallpaper.jpg first.",
                 "off": "Wallpaper off."}[mode]
     r("ui.wallpaper", wallpaper)
+
+    def style(mode="toggle"):
+        if mode == "toggle":
+            mode = "bubble" if bridge._style == "glass" else "glass"
+        if mode not in ("bubble", "glass"):
+            return "I only know the bubble and liquid glass themes."
+        bridge.set("style", mode)
+        return "Liquid Glass theme." if mode == "glass" else "Bubble theme."
+    r("ui.style", style)
     styles = ["stage", "collage", "playful", "type"]
 
     def lyrics_style(name="next"):
