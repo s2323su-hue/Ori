@@ -95,6 +95,12 @@ There are ten pages: **Clock · Music · Lyrics · Rooms · Buses · Watch · Ca
 
 **Art Matrix (Ori Garden).** Ori shares the Focus timer and today's garden on your Wi-Fi at `http://<pi-address>:8790/focus`, so the Pimoroni Art Matrix's **Ori Garden** plugin can show your trees, grow this round's tree (same seed) and start, pause or stop a round from its buttons. Only the Focus timer and garden are shared, and only toggle, start, pause and stop are accepted. Set `enabled = false` or another `port` under `[share]`.
 
+**Liquid Glass and wallpaper.** Ori has a wallpaper behind every page, and every glass panel, tile and the dock frost it like Apple's Liquid Glass: a blurred patch of the picture behind each one, a light-catching rim (bright top-left, faint bottom-right) and a soft sheen. The wallpaper is blurred once and shared, so it stays smooth on the Pi. Choose it with `wallpaper` under `[display]` or by voice ("change the wallpaper", "album wallpaper", "forest background", "wallpaper off"):
+- `auto` (default): the album art, blurred, while music plays; otherwise your photo; otherwise the forest.
+- `album`, `forest` (four illustrated scenes that follow the time of day), `photo` (put yours at `~/.local/share/ori/wallpaper.jpg`), or `off` (plain, as before).
+
+The **glass** clock palette (swipe through the palettes on the clock, or say "glass clock") turns the digits into frosted glass: each digit is a window onto the blurred wallpaper with a bevelled edge and a milky tint, and still floats and pops. It needs a wallpaper; without one the digits just turn blue.
+
 **Night mode** (23:00–07:00 by default) goes to the clock, dims the screen and turns it StandBy-red. Tap the screen or touch knob 1 or 2 to brighten it for 20 seconds; that first tap doesn't press anything. Say "good night" / "night mode" or "good morning" to switch it by hand; a manual choice lasts until the next scheduled change. Tune it under `[night]` in `ori.toml` (`from`, `until`, `dim`, `red`, `wake_seconds`). Your screen has no hardware brightness control, so dimming is done in software; if a screen with a backlight is fitted, Ori uses that too.
 
 By default, dark mode turns on from 19:00 to 07:00. You can change these times or force one mode in `ori.toml`.

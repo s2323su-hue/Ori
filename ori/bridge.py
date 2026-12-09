@@ -38,6 +38,12 @@ class Bridge(QObject):
     themeMode = _prop(str, "_themeMode", themeModeChanged)
     paletteChanged = Signal()
     palette = _prop(str, "_palette", paletteChanged)
+    # Wallpaper behind every page: "off", "forest" (by time of day), "album" (blurred
+    # album art while music plays), "photo" (your own), "auto" (album while playing, else photo/forest).
+    wallpaperChanged = Signal()
+    wallpaper = _prop(str, "_wallpaper", wallpaperChanged)
+    wallpaperPhotoChanged = Signal()
+    wallpaperPhoto = _prop(str, "_wallpaperPhoto", wallpaperPhotoChanged)
 
     nowPlayingChanged = Signal()
     nowPlaying = _prop("QVariantMap", "_nowPlaying", nowPlayingChanged)
@@ -145,6 +151,8 @@ class Bridge(QObject):
         self._page = d.get("start_page", "clock")
         self._themeMode = d.get("theme", "auto")
         self._palette = d.get("palette", "blue")
+        self._wallpaper = d.get("wallpaper", cfg["display"].get("wallpaper", "auto"))
+        self._wallpaperPhoto = self._find_wallpaper_photo()
         self._dark = False
         self._nowPlaying = {}
         self._spotifyStatus = ""
@@ -200,7 +208,7 @@ class Bridge(QObject):
 
     # ---------- generic setter ----------
     # Choices made on the screen are remembered across restarts.
-    REMEMBER = ("palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden")
+    REMEMBER = ("wallpaper", "palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden")
 
     def set(self, name, value):
         if getattr(self, "_" + name) != value:
@@ -381,6 +389,16 @@ class Bridge(QObject):
         if g.get("date") != today:
             g = {"date": today, "trees": [], "minutes": 0}
         return g
+
+    @staticmethod
+    def _find_wallpaper_photo():
+        """Your own wallpaper: ~/.local/share/ori/wallpaper.jpg (or .png / .jpeg / .webp)."""
+        from .core.config import DATA_DIR
+        for ext in ("jpg", "jpeg", "png", "webp"):
+            p = DATA_DIR / f"wallpaper.{ext}"
+            if p.exists():
+                return p.as_uri()
+        return ""
 
     @Slot(int, int)
     def plant_tree(self, seed, minutes):

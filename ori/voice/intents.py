@@ -156,6 +156,20 @@ def _(m, t):
 @rule(r"^(turn )?shuffle (on|off)$|^(turn )?(on|off) shuffle$")
 def _(m, t): return "music.shuffle", {"on": "on" in (m.group(2) or m.group(4))}
 
+# ---------- wallpaper (Liquid Glass) ----------
+@rule(r"\b(wallpaper|background)\b")
+def _(m, t):
+    if re.search(r"\b(change|next|switch|another|different)\b", t):
+        return "ui.wallpaper", {"mode": "next"}
+    for word, mode in (("album", "album"), ("music", "album"), ("song", "album"), ("forest", "forest"),
+                       ("photo", "photo"), ("picture", "photo"), ("off", "off"), ("no ", "off"), ("plain", "off"), ("auto", "auto")):
+        if word in t:
+            return "ui.wallpaper", {"mode": mode}
+    return "ui.wallpaper", {"mode": "next"}
+
+@rule(r"\bglass (clock|digits|mode|look)\b|\b(make|turn) (it|the clock) glass\b")
+def _(m, t): return "ui.palette", {"name": "glass"}
+
 # ---------- Ori's own voice ----------
 @rule(r"(change|switch|try|use)( to)?( a| your| another| the next| the)?( different| new| other| \w+)? voice|next voice")
 def _(m, t):

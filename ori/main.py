@@ -393,6 +393,19 @@ def main():
     r("ui.theme", lambda mode="toggle": bridge.set_theme(mode))
     r("ui.night", lambda mode="toggle": bridge.set_night(mode))
     r("ui.palette", lambda name: bridge.set("palette", name))
+
+    def wallpaper(mode="next"):
+        modes = ["auto", "album", "forest", "photo", "off"]
+        if mode == "next":
+            mode = modes[(modes.index(bridge._wallpaper) + 1) % len(modes)] if bridge._wallpaper in modes else "auto"
+        if mode not in modes:
+            return "I don't know that wallpaper."
+        bridge.set("wallpaperPhoto", bridge._find_wallpaper_photo())
+        bridge.set("wallpaper", mode)
+        return {"auto": "Wallpaper follows the music.", "album": "Album art wallpaper.", "forest": "Forest wallpaper.",
+                "photo": "Your photo." if bridge._wallpaperPhoto else "Put a photo at ~/.local/share/ori/wallpaper.jpg first.",
+                "off": "Wallpaper off."}[mode]
+    r("ui.wallpaper", wallpaper)
     styles = ["stage", "collage", "playful", "type"]
 
     def lyrics_style(name="next"):

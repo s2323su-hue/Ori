@@ -23,7 +23,8 @@ Window {
     }
     function poke() { dockVisible = true; dockTimer.restart() }
     function pageItem(name) {
-        return ({ clock: clockPage, music: musicPage, lyrics: lyricsPage, rooms: roomsPage, watch: watchPage, calendar: calendarPage, alarms: alarmsPage, focus: focusPage })[name]
+        return ({ clock: clockPage, music: musicPage, lyrics: lyricsPage, rooms: roomsPage, buses: busesPage, watch: watchPage,
+                  calendar: calendarPage, tasks: tasksPage, alarms: alarmsPage, focus: focusPage })[name]
     }
 
     // Dock hides itself on the full-screen pages (clock, lyrics) after a while.
@@ -54,6 +55,15 @@ Window {
         enabled: ori.page === name
         Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+    }
+
+    // Wallpaper for Liquid Glass. Loaded by name, so if it ever fails Ori carries on without it.
+    Loader {
+        id: wallpaperLayer
+        anchors.fill: parent
+        source: "Wallpaper.qml"
+        visible: !(ori.app !== "" && ori.appMode === "builtin")
+        onStatusChanged: if (status === Loader.Error) console.warn("wallpaper unavailable; glass without it")
     }
 
     Item {

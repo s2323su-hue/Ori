@@ -50,8 +50,8 @@ Item {
         anchors.verticalCenterOffset: -48
         spacing: -page.sz * 0.12 - ori.clockWeight
 
-        Digit { value: page.hh[0]; tint: Theme.digits[0]; z: 1; phase: 0 }
-        Digit { value: page.hh[1]; tint: Theme.digits[1]; z: 2; phase: 900 }
+        Digit { glass: page.glassOn; value: page.hh[0]; tint: Theme.digits[0]; z: 1; phase: 0 }
+        Digit { glass: page.glassOn; value: page.hh[1]; tint: Theme.digits[1]; z: 2; phase: 900 }
         Item {
             width: page.sz * 0.34; height: 10; z: 5
             anchors.verticalCenter: parent.verticalCenter
@@ -66,7 +66,9 @@ Item {
                         id: dot
                         required property int index
                         width: page.sz * 0.15; height: width; radius: width / 2
-                        color: Theme.digits[index === 0 ? 1 : 2]
+                        color: page.glassOn ? Qt.rgba(1, 1, 1, Theme.dark ? 0.30 : 0.55) : Theme.digits[index === 0 ? 1 : 2]
+                        border.width: page.glassOn ? 1.5 : 0
+                        border.color: Qt.rgba(1, 1, 1, 0.85)
                         opacity: 0.95
                         Behavior on color { ColorAnimation { duration: 700 } }
                         transform: [ Translate { id: dotFloat }, Translate { id: dotHop } ]
@@ -100,8 +102,8 @@ Item {
                 }
             }
         }
-        Digit { value: page.mm[0]; tint: Theme.digits[2]; z: 3; phase: 1700 }
-        Digit { value: page.mm[1]; tint: Theme.digits[3]; z: 4; phase: 2500 }
+        Digit { glass: page.glassOn; value: page.mm[0]; tint: Theme.digits[2]; z: 3; phase: 1700 }
+        Digit { glass: page.glassOn; value: page.mm[1]; tint: Theme.digits[3]; z: 4; phase: 2500 }
     }
 
     // ---------------- widgets under the clock ----------------
@@ -132,6 +134,8 @@ Item {
         return best
     }
     readonly property bool focusOn: ori.focus.running === true
+    // Glass palette: frosted-glass digits over the wallpaper (needs a wallpaper to look like glass).
+    readonly property bool glassOn: ori.palette === "glass" && Theme.wallOn && !Theme.red
 
     // Quick view: a glass tile for each part of Ori. Tap one to open its page.
     readonly property var np: ori.nowPlaying || ({})
@@ -323,6 +327,7 @@ Item {
         property int phase: 0                    // so the digits bob out of step
         readonly property real sz: ori.clockSize
         property real bold: ori.clockWeight      // extra thickness in px
+        property bool glass: false               // frosted-glass look (GlassFace.qml)
         width: sz * 0.64 + bold
         height: sz * 0.95
 
@@ -336,7 +341,20 @@ Item {
             opacity: 0.95
             layer.enabled: true
             layer.smooth: true
+            layer.effect: d.glass ? glassFx : null
             transform: Translate { id: bob }
+            Component {
+                id: glassFx
+                Item {
+                    id: fx
+                    property var source: null      // the digit's shape, handed over by the layer
+                    Loader {
+                        anchors.fill: parent
+                        source: "GlassFace.qml"
+                        onLoaded: item.shape = Qt.binding(function() { return fx.source })
+                    }
+                }
+            }
             Repeater {
                 model: d.bold > 0 ? 17 : 1
                 Text {
