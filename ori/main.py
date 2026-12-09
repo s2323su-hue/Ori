@@ -20,6 +20,7 @@ from .services.apps import AppService
 from .services.calendar import CalendarService
 from .services.tasks import TasksService
 from .services.share import ShareServer
+from .services.buses import BusService
 from .services.encoders import EncoderService
 from .services.lyrics import LyricsService
 from .services.spotify import SpotifyService
@@ -29,7 +30,7 @@ from .services.volume import VolumeService
 from .services.weather import WeatherService
 
 HERE = Path(__file__).resolve().parent
-PAGES = ["clock", "music", "lyrics", "rooms", "watch", "calendar", "tasks", "alarms", "focus"]
+PAGES = ["clock", "music", "lyrics", "rooms", "buses", "watch", "calendar", "tasks", "alarms", "focus"]
 
 
 def _init_web_engine(log):
@@ -118,6 +119,8 @@ def main():
     weather = WeatherService(cfg["location"], net)
     calendar = CalendarService(cfg["calendar"], net)
     tasks = TasksService(cfg["tasks"], net)
+    buses = BusService(cfg["buses"], net)
+    buses.changed.connect(lambda data: bridge.set("buses", data))
     share = ShareServer(cfg["share"], bridge)   # noqa: F841 (keeps the server alive)
     rooms = make_rooms(cfg, net)
     alarms = AlarmService(cfg["audio"])
@@ -369,6 +372,9 @@ def main():
     r("calendar.day", lambda offset=0: calendar.day_summary(offset))
     r("calendar.refresh", calendar.refresh)
     r("tasks.refresh", tasks.refresh)
+    r("bus.select", lambda index: buses.select(index))
+    r("bus.refresh", buses.refresh)
+    r("bus.next", lambda place="": buses.next_bus(place))
     r("tasks.done", lambda id, done=True: tasks.set_done(id, done))
     r("tasks.add", lambda name, due="": tasks.add(name, due))
     r("tasks.list", lambda which="today": tasks.summary(which))

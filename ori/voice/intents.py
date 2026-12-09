@@ -16,7 +16,7 @@ PAGES = {"clock": "clock", "time": "clock", "music": "music", "spotify": "music"
          "lyrics": "lyrics", "rooms": "rooms", "lights": "rooms", "calendar": "calendar", "month": "calendar", "today": "calendar",
          "alarms": "alarms", "alarm": "alarms", "timers": "alarms", "agenda": "calendar", "watch": "watch", "tv": "watch",
          "focus": "focus", "pomodoro": "focus", "tasks": "tasks", "to do list": "tasks", "to-do list": "tasks",
-         "todo list": "tasks", "notion": "tasks", "to dos": "tasks", "list": "tasks"}
+         "todo list": "tasks", "notion": "tasks", "buses": "buses", "bus": "buses", "bus times": "buses", "to dos": "tasks", "list": "tasks"}
 
 
 def _num(word):
@@ -268,6 +268,12 @@ def _(m, t): return "date.today", {}
 
 @rule(r"weather|temperature|is it (going to )?rain|how hot")
 def _(m, t): return "weather.now", {}
+
+# ---------- buses ----------
+@rule(r"\b(when'?s|when is|where'?s|what time is|how long (till|until|for)|next)\b.*\bbus\b|\bbus (times?|timing)\b|\bmy bus\b")
+def _(m, t):
+    place = re.search(r"\b(?:from|at|near)\s+(?:the\s+|my\s+)?(\w+)", t)
+    return "bus.next", {"place": place.group(1) if place else ""}
 
 # ---------- tasks (Notion) ----------
 TASKS = r"(?:my |the )?(?:tasks?|to ?-?do(?:s| list)?|todo list|list|notion)"

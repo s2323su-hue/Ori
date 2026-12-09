@@ -27,3 +27,4 @@ FocusPage 1.0 FocusPage.qml
 TreeView 1.0 TreeView.qml
 GardenView 1.0 GardenView.qml
 TasksPage 1.0 TasksPage.qml
+BusesPage 1.0 BusesPage.qml

@@ -74,6 +74,8 @@ DEFAULTS = {
         "notion_file": _pick(KEYS_DIR / "notion.json", LEGACY / "config" / "ori_notion.json"),
         "poll_seconds": 60,
     },
+    # Singapore buses (LTA DataMall). Add places as [[buses.places]] name/stop/walk/icon.
+    "buses": {"enabled": True, "env_file": KEYS_DIR / "lta.env", "key": "", "places": []},
     # Which smart-home system the Rooms page and "lights off" use: "homeassistant" or "tuya".
     # "auto": Home Assistant once its token is set up, otherwise Tuya.
     "rooms": {"provider": "auto"},

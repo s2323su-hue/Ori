@@ -133,104 +133,172 @@ Item {
     }
     readonly property bool focusOn: ori.focus.running === true
 
+    // Quick view: a glass tile for each part of Ori. Tap one to open its page.
+    readonly property var np: ori.nowPlaying || ({})
+    readonly property int lightsOn: {
+        var n = 0
+        for (var i = 0; i < ori.devices.length; i++)
+            if ((ori.devices[i].category === "light" || ori.devices[i].category === "dd") && ori.devices[i].on) n++
+        return n
+    }
+    readonly property int tasksDue: {
+        var n = 0
+        for (var i = 0; i < ori.tasks.length; i++) {
+            var t = ori.tasks[i]
+            if (!t.done && t.due && t.due <= todayIso) n++
+        }
+        return n
+    }
+    readonly property var busPlace: (ori.buses && ori.buses.places && ori.buses.places.length)
+                                    ? ori.buses.places[ori.buses.current || 0] : null
+
     Row {
         id: widgets
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom; anchors.bottomMargin: 104
-        spacing: 16
-        opacity: 0.96
+        spacing: 12
+        opacity: Theme.red ? 0.35 : 0.97
+        Behavior on opacity { NumberAnimation { duration: 800 } }
 
-        // Today
+        // Now playing (wide): art, song, artist, play/pause
         Widget {
-            width: Math.max(340, todayText.implicitWidth + 130)
-            onTapped: ori.go("calendar")
-            // mini calendar tile
+            width: 330
+            onTapped: ori.go("music")
             Rectangle {
+                id: artBox
                 x: 12; anchors.verticalCenter: parent.verticalCenter
-                width: 58; height: 58; radius: 14
-                color: Theme.dark ? "#1f1f24" : "#ffffff"
-                border.width: Theme.dark ? 0 : 1; border.color: Qt.rgba(0, 0, 0, 0.06)
-                Column {
-                    anchors.centerIn: parent
-                    spacing: -4
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(page.now, "ddd").toUpperCase()
-                           font.family: Theme.uiFont; font.pixelSize: 12; font.weight: Font.Black; color: Theme.digits[0] }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(page.now, "d")
-                           font.family: Theme.clockFont; font.pixelSize: 32; font.weight: Font.Bold; color: Theme.ink }
+                width: 80; height: 80; radius: 16
+                color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
+                Image {
+                    anchors.fill: parent; anchors.margins: 0
+                    source: page.np.artwork || ""; fillMode: Image.PreserveAspectCrop
+                    asynchronous: true; visible: status === Image.Ready
+                    sourceSize.width: 160; sourceSize.height: 160
                 }
+                Icon { anchors.centerIn: parent; width: 30; height: 30; name: "note"; color: Theme.muted
+                       visible: !page.np.artwork }
             }
             Column {
-                id: todayText
-                x: 86; anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
-                Text {
-                    text: page.nextEvent ? (page.nextEvent.time ? page.nextEvent.time + "  " : "") + page.nextEvent.title
-                          : ori.calendarStatus === "needs_signin" ? "Calendar needs sign-in" : "Nothing else today"
-                    width: Math.min(implicitWidth, 300); elide: Text.ElideRight
-                    font.family: Theme.uiFont; font.pixelSize: 20; font.weight: Font.Bold; color: Theme.ink
+                anchors.left: artBox.right; anchors.leftMargin: 14; anchors.right: playBtn.left; anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+                Text { width: parent.width; elide: Text.ElideRight
+                       text: page.np.title || "Nothing playing"
+                       font.family: Theme.uiFont; font.pixelSize: 17; font.weight: Font.Bold; color: Theme.ink }
+                Text { width: parent.width; elide: Text.ElideRight
+                       text: page.np.artist || "Tap to choose music"
+                       font.family: Theme.uiFont; font.pixelSize: 14; color: Theme.muted }
+                Rectangle {
+                    width: parent.width; height: 4; radius: 2; visible: !!page.np.duration_ms
+                    color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.1)
+                    Rectangle { height: 4; radius: 2; color: Theme.digits[0]
+                                width: parent.width * Math.min(1, (page.np.progress_ms || 0) / Math.max(1, page.np.duration_ms || 1)) }
                 }
-                Text {
-                    readonly property int more: page.nextEvent ? page.todays.length - page.todays.indexOf(page.nextEvent) - 1 : 0
-                    text: page.nextEvent ? (more > 0 ? "+" + more + " more today" : "Last thing today")
-                          : page.todays.length ? page.todays.length + " done today" : "Free day"
-                    font.family: Theme.uiFont; font.pixelSize: 15; color: Theme.muted
-                }
+            }
+            Rectangle {
+                id: playBtn
+                anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                width: 46; height: 46; radius: 23; color: Theme.ink
+                Icon { anchors.centerIn: parent; width: 20; height: 20; color: Theme.dark ? "#000000" : "#ffffff"
+                       name: page.np.playing ? "pause" : "play" }
+                MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: ori.run("music.play_pause", {}) }
             }
         }
 
-        // Next alarm
-        Widget {
-            visible: page.nextAlarm !== null
-            width: alarmRow.implicitWidth + 40
-            onTapped: ori.go("alarms")
-            Row {
-                id: alarmRow
-                anchors.centerIn: parent
-                spacing: 10
-                Icon { name: "alarm"; width: 26; height: 26; color: Theme.ink; anchors.verticalCenter: parent.verticalCenter }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    Text { text: page.nextAlarm ? page.nextAlarm.time : ""
-                           font.family: Theme.clockFont; font.pixelSize: 26; font.weight: Font.Bold; color: Theme.ink }
-                    Text { text: page.nextAlarm ? (page.nextAlarm.label || page.nextAlarm.repeat) : ""
-                           font.family: Theme.uiFont; font.pixelSize: 14; color: Theme.muted }
-                }
-            }
+        Tile {   // weather
+            kind: "icon"; iconName: ori.weather.icon || "cloud"; tint: "#2f8fd6"
+            value: ori.weather.temp !== undefined ? ori.weather.temp + "°" : "--"
+            label: ori.weather.rain !== undefined && ori.weather.rain >= 40 ? "Rain " + ori.weather.rain + "%"
+                 : (ori.weather.label || "Weather")
+            onTapped: ori.go("clock")
         }
+        Tile {   // next event
+            kind: "cal"; tint: "#e0594f"
+            value: page.nextEvent ? (page.nextEvent.time || "Today") : "Free"
+            label: page.nextEvent ? page.nextEvent.title : "Nothing else today"
+            onTapped: ori.go("calendar")
+        }
+        Tile {   // tasks
+            kind: "check"; tint: "#3a9a5e"
+            value: page.tasksDue + " left"
+            label: page.tasksDue ? "Tasks today" : "All done"
+            onTapped: ori.go("tasks")
+        }
+        Tile {   // next bus
+            visible: page.busPlace !== null
+            kind: "bus"; tint: "#3f6fe0"
+            value: {
+                var s = ori.buses && ori.buses.services && ori.buses.services.length ? ori.buses.services[0] : null
+                return s ? (s.eta === 0 ? "Arr" : s.eta + " min") : "--"
+            }
+            label: {
+                var s = ori.buses && ori.buses.services && ori.buses.services.length ? ori.buses.services[0] : null
+                return (s ? s.no + " · " : "") + (page.busPlace ? page.busPlace.name : "")
+            }
+            onTapped: ori.go("buses")
+        }
+        Tile {   // lights
+            kind: "icon"; iconName: "bulb"; tint: "#d79a17"
+            value: page.lightsOn + " on"
+            label: page.lightsOn ? "Lights" : "All lights off"
+            onTapped: ori.go("rooms")
+        }
+        Tile {   // focus round, else the next alarm
+            kind: "icon"; iconName: "alarm"; tint: "#7b5ce0"
+            value: page.focusOn ? (function() {
+                       var sec = Math.ceil(Math.max(0, (ori.focus.endsAt || 0) - page.now.getTime()) / 1000)
+                       return Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2) })()
+                 : page.nextAlarm ? page.nextAlarm.time : "Off"
+            label: page.focusOn ? (ori.focus.name || "Focus")
+                 : page.nextAlarm ? (page.nextAlarm.label || page.nextAlarm.repeat || "Alarm") : "No alarm"
+            onTapped: ori.go(page.focusOn ? "focus" : "alarms")
+        }
+    }
 
-        // Focus round in progress
-        Widget {
-            visible: page.focusOn
-            width: focusRow.implicitWidth + 40
-            onTapped: ori.go("focus")
-            Row {
-                id: focusRow
-                anchors.centerIn: parent
-                spacing: 10
-                Rectangle { width: 14; height: 14; radius: 7; color: Theme.digits[0]; anchors.verticalCenter: parent.verticalCenter
-                    SequentialAnimation on opacity { running: page.focusOn && page.visible; loops: Animation.Infinite
-                        NumberAnimation { to: 0.3; duration: 800 } NumberAnimation { to: 1; duration: 800 } } }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    Text {
-                        text: {
-                            var ms = Math.max(0, (ori.focus.endsAt || 0) - page.now.getTime())
-                            var sec = Math.ceil(ms / 1000)
-                            return Math.floor(sec / 60) + ":" + ("0" + sec % 60).slice(-2)
-                        }
-                        font.family: Theme.clockFont; font.pixelSize: 26; font.weight: Font.Bold; color: Theme.ink
-                    }
-                    Text { text: ori.focus.name || "Focus"; font.family: Theme.uiFont; font.pixelSize: 14; color: Theme.muted }
+    // A small quick-view tile: coloured icon, a big value, a label.
+    component Tile: Item {
+        id: t
+        signal tapped()
+        property string kind: "icon"       // icon | cal | check | bus
+        property string iconName: ""
+        property color tint: "#3f6fe0"
+        property string value: ""
+        property string label: ""
+        width: 128; height: 108
+        scale: tma.pressed ? 0.95 : 1
+        Behavior on scale { NumberAnimation { duration: 140 } }
+        Glass { anchors.fill: parent; radius: 26 }
+        Rectangle {
+            x: 14; y: 14; width: 34; height: 34; radius: 17
+            color: Qt.rgba(t.tint.r, t.tint.g, t.tint.b, Theme.dark ? 0.28 : 0.16)
+            Icon { anchors.centerIn: parent; width: 20; height: 20; visible: t.kind === "icon"; name: t.iconName
+                   color: Theme.dark ? Qt.lighter(t.tint, 1.35) : Qt.darker(t.tint, 1.2) }
+            Canvas {
+                anchors.centerIn: parent; width: 20; height: 20; visible: t.kind !== "icon"
+                property color ink: Theme.dark ? Qt.lighter(t.tint, 1.35) : Qt.darker(t.tint, 1.2)
+                onInkChanged: requestPaint()
+                onPaint: {
+                    var g = getContext("2d"); g.reset(); g.scale(width / 24, height / 24)
+                    g.strokeStyle = ink; g.lineWidth = 2.2; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath()
+                    if (t.kind === "check") { g.arc(12, 12, 8.5, 0, Math.PI * 2); g.moveTo(8.5, 12.2); g.lineTo(10.9, 14.6); g.lineTo(15.5, 9.6) }
+                    else if (t.kind === "bus") { g.rect(4, 3, 16, 15); g.moveTo(4, 11); g.lineTo(20, 11); g.moveTo(8, 18); g.lineTo(8, 21); g.moveTo(16, 18); g.lineTo(16, 21) }
+                    else { g.rect(3.5, 5, 17, 15); g.moveTo(3.5, 10); g.lineTo(20.5, 10); g.moveTo(8, 3); g.lineTo(8, 7); g.moveTo(16, 3); g.lineTo(16, 7) }
+                    g.stroke()
                 }
             }
         }
+        Text { x: 14; y: 54; width: parent.width - 24; elide: Text.ElideRight; text: t.value
+               font.family: Theme.clockFont; font.pixelSize: 24; font.weight: Font.DemiBold; color: Theme.ink }
+        Text { x: 14; y: 82; width: parent.width - 24; elide: Text.ElideRight; text: t.label
+               font.family: Theme.uiFont; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.muted }
+        MouseArea { id: tma; anchors.fill: parent; onClicked: t.tapped() }
     }
 
     component Widget: Item {
         id: w
         signal tapped()
         default property alias content: inner.data
-        height: 82
+        height: 108
         scale: wma.pressed ? 0.96 : 1
         Behavior on scale { NumberAnimation { duration: 140 } }
         Glass { anchors.fill: parent; radius: 26 }

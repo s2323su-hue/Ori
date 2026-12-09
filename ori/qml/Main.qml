@@ -12,7 +12,7 @@ Window {
     color: Theme.bg
     Behavior on color { ColorAnimation { duration: 600 } }
 
-    readonly property var pageOrder: ["clock", "music", "lyrics", "rooms", "watch", "calendar", "tasks", "alarms", "focus"]
+    readonly property var pageOrder: ["clock", "music", "lyrics", "rooms", "buses", "watch", "calendar", "tasks", "alarms", "focus"]
     property bool dockVisible: true
 
     function stepPage(dir) {
@@ -66,6 +66,7 @@ Window {
         PageSlot { name: "music";  MusicPage { id: musicPage; anchors.fill: parent } }
         PageSlot { name: "lyrics"; LyricsPage { id: lyricsPage; anchors.fill: parent; active: ori.page === "lyrics" } }
         PageSlot { name: "rooms";  RoomsPage { id: roomsPage; anchors.fill: parent } }
+        PageSlot { name: "buses"; BusesPage { id: busesPage; anchors.fill: parent } }
         PageSlot { name: "watch"; WatchPage { id: watchPage; anchors.fill: parent } }
         PageSlot { name: "calendar"; CalendarPage { id: calendarPage; anchors.fill: parent } }
         PageSlot { name: "tasks"; TasksPage { id: tasksPage; anchors.fill: parent } }

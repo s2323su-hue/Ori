@@ -659,6 +659,7 @@ class Voice:
             "close_app": lambda: ("app.close", {}),
             "page": lambda: ("ui.page", {"page": str(f.get("page") or f.get("name") or "clock")}),
             "calendar": lambda: ("calendar.day", {"offset": 1 if str(f.get("day")) == "tomorrow" else 0}),
+            "bus": lambda: ("bus.next", {"place": str(f.get("place", ""))}),
             "add_task": lambda: ("tasks.add", {"name": str(f.get("name", ""))}),
             "finish_task": lambda: ("tasks.complete", {"name": str(f.get("name", ""))}),
             "tasks": lambda: ("tasks.list", {}),

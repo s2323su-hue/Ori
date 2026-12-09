@@ -41,3 +41,10 @@ volume_max = 100        # raise to 130-150 to let the volume knob boost past 100
 
 [logging]
 debug = false
+
+# Singapore buses: LTA_KEY=... in ~/.config/ori/keys/lta.env (free from datamall.lta.gov.sg)
+# [[buses.places]]
+# name = "Home"
+# stop = "83139"     # 5-digit code on the bus stop sign
+# walk = 4           # minutes to walk there
+# icon = "home"      # home | school | pin
