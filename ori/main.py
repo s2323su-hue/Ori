@@ -124,7 +124,13 @@ def main():
     tasks = TasksService(cfg["tasks"], net)
     buses = BusService(cfg["buses"], net)
     buses.changed.connect(lambda data: bridge.set("buses", data))
-    share = ShareServer(cfg["share"], bridge)   # noqa: F841 (keeps the server alive)
+    from .services.photos import Photos
+    photos = Photos(cfg["share"], bridge)
+    share = ShareServer(cfg["share"], bridge, photos)   # noqa: F841 (keeps the server alive)
+    photo_timer = QTimer()
+    photo_timer.setInterval(max(1, int(cfg["display"].get("photo_minutes", 10))) * 60000)
+    photo_timer.timeout.connect(photos.rotate)
+    photo_timer.start()
     rooms = make_rooms(cfg, net)
     alarms = AlarmService(cfg["audio"])
     volume = VolumeService(cfg["audio"].get("volume_max", 100))
@@ -462,20 +468,36 @@ def main():
     r("ui.palette", lambda name: bridge.set("palette", name))
 
     def wallpaper(mode="next"):
-        modes = ["auto", "soft", "album", "forest", "photo", "off"]
+        modes = ["auto", "photo", "soft", "forest", "album", "off"]
         if mode == "next":
             mode = modes[(modes.index(bridge._wallpaper) + 1) % len(modes)] if bridge._wallpaper in modes else "auto"
         if mode not in modes:
             return "I don't know that wallpaper."
-        bridge.set("wallpaperPhoto", bridge._find_wallpaper_photo())
+        photos.refresh()
         bridge.set("wallpaper", mode)
         if mode != "off" and bridge._style != "glass":
             bridge.set("style", "glass")          # a wallpaper only shows in the Liquid Glass theme
-        return {"auto": "Wallpaper follows the music.", "soft": "Soft colour wallpaper.",
+        no_photos = f"Add some photos first: on your phone, open {photos.address}, code {photos.code}."
+        return {"auto": "Your photos, or soft colours if there aren't any.", "soft": "Soft colour wallpaper.",
                 "album": "Album art wallpaper.", "forest": "Forest wallpaper.",
-                "photo": "Your photo." if bridge._wallpaperPhoto else "Put a photo at ~/.local/share/ori/wallpaper.jpg first.",
+                "photo": "Your photos." if bridge._wallpaperPhoto else no_photos,
                 "off": "Wallpaper off."}[mode]
     r("ui.wallpaper", wallpaper)
+
+    def photo(name="", action="pick"):
+        if action == "delete":
+            return photos.delete(name)
+        if action == "next":
+            photos.next()
+            return ""
+        if bridge._wallpaper not in ("photo", "auto"):
+            wallpaper("photo")
+        if bridge._style != "glass":
+            bridge.set("style", "glass")
+        return photos.pick(name)
+    r("ui.photo", photo)
+    r("ui.photo_help", lambda: f"On your phone, open {photos.address} and type the code {photos.code}. "
+                               "It's also under Background when you long-press the clock.")
 
     def style(mode="toggle"):
         if mode == "toggle":

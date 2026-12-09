@@ -48,6 +48,14 @@ class Bridge(QObject):
     wallpaper = _prop(str, "_wallpaper", wallpaperChanged)
     wallpaperPhotoChanged = Signal()
     wallpaperPhoto = _prop(str, "_wallpaperPhoto", wallpaperPhotoChanged)
+    wallpaperPhotosChanged = Signal()
+    wallpaperPhotos = _prop("QVariantList", "_wallpaperPhotos", wallpaperPhotosChanged)   # [{name, url}]
+    photoPickChanged = Signal()
+    photoPick = _prop(str, "_photoPick", photoPickChanged)      # "" = shuffle (remembered)
+    photoCodeChanged = Signal()
+    photoCode = _prop(str, "_photoCode", photoCodeChanged)      # for the phone upload page
+    photoAddressChanged = Signal()
+    photoAddress = _prop(str, "_photoAddress", photoAddressChanged)
 
     nowPlayingChanged = Signal()
     nowPlaying = _prop("QVariantMap", "_nowPlaying", nowPlayingChanged)
@@ -163,7 +171,11 @@ class Bridge(QObject):
         self._palette = d.get("palette", "blue")
         self._style = d.get("style", "bubble")
         self._wallpaper = d.get("wallpaper", cfg["display"].get("wallpaper", "auto"))
-        self._wallpaperPhoto = self._find_wallpaper_photo()
+        self._wallpaperPhoto = ""             # chosen by services/photos.py
+        self._wallpaperPhotos = []
+        self._photoPick = ""
+        self._photoCode = ""
+        self._photoAddress = ""
         self._dark = False
         self._nowPlaying = {}
         self._spotifyStatus = ""
@@ -226,7 +238,7 @@ class Bridge(QObject):
     # ---------- generic setter ----------
     # Choices made on the screen are remembered across restarts.
     REMEMBER = ("style", "wallpaper", "palette", "themeMode", "lyricsStyle", "lyricsArtwork", "lyricsBackdrop", "garden",
-                "nightSchedule",
+                "nightSchedule", "photoPick",
                 "clockFace")
 
     def set(self, name, value):

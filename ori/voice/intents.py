@@ -96,6 +96,16 @@ def rule(pattern):
 
 
 # ---------- music ----------
+# ---------- background photos ----------
+@rule(r"\b(add|upload|send|put)( some| my| more| new)? (photos?|pictures?|pics?)\b|how (do|can) i (add|upload|send|put) (photos?|pictures?|pics?)")
+def _(m, t): return "ui.photo_help", {}
+
+@rule(r"\b(next|another|different|new) (photo|picture|pic)\b|\bchange the (photo|picture|pic)\b")
+def _(m, t): return "ui.photo", {"action": "next"}
+
+@rule(r"\bshuffle (my |the )?(photos|pictures|pics|backgrounds?|wallpapers?)\b")
+def _(m, t): return "ui.photo", {"name": ""}
+
 @rule(r"^(pause|stop)( the)?( music| song| spotify)?$")
 def _(m, t): return "music.pause", {}
 

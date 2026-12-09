@@ -33,7 +33,8 @@ DEFAULTS = {
         "theme": "auto",          # "auto" | "light" | "dark"
         "show_cursor": False,
         "style": "bubble",        # bubble (the original) | glass (Liquid Glass)
-        "wallpaper": "auto",      # off | forest | album | photo | auto (your photo: ~/.local/share/ori/wallpaper.jpg)     # true to see the mouse pointer (e.g. with a mouse plugged in)
+        "wallpaper": "auto",      # auto (your photos, else soft) | photo | soft | forest | album | off
+        "photo_minutes": 10,      # on shuffle, a new photo this often (photos: ~/.local/share/ori/wallpapers/)     # true to see the mouse pointer (e.g. with a mouse plugged in)
         "dark_from": "19:00",     # used when theme = auto
         "dark_until": "07:00",
         "palette": "blue",        # blue | coral | mint | lilac

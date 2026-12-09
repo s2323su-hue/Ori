@@ -148,6 +148,116 @@ Item {
                     }
                 }
 
+                // ---- background: your photos (sent from your phone), soft colours, forest, album art ----
+                Text { text: "BACKGROUND"; font.family: Theme.uiFont; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.5; color: Theme.muted }
+                Flow {
+                    width: parent.width; spacing: 10
+                    Repeater {
+                        model: [{ v: "photo", t: "My photos" }, { v: "soft", t: "Soft colours" },
+                                { v: "forest", t: "Forest" }, { v: "album", t: "Album art" }]
+                        Pill { required property var modelData
+                            text: modelData.t; height: 56; fontSize: 19
+                            on: ori.style === "glass" && (ori.wallpaper === modelData.v
+                                || (modelData.v === "photo" && ori.wallpaper === "auto" && ori.wallpaperPhoto !== "")
+                                || (modelData.v === "soft" && (ori.wallpaper === "off" || (ori.wallpaper === "auto" && ori.wallpaperPhoto === ""))))
+                            onClicked: ori.run("ui.wallpaper", { mode: modelData.v }) }
+                    }
+                    Pill { text: "None"; height: 56; fontSize: 19; on: ori.style !== "glass"
+                           onClicked: ori.run("ui.style", { mode: "bubble" }) }
+                }
+                // Your photos: tap one to keep it, Shuffle to change every few minutes, × to remove.
+                Flickable {
+                    width: parent.width; height: 96
+                    visible: ori.wallpaperPhotos.length > 0
+                    contentWidth: photoRow.width; clip: true
+                    flickableDirection: Flickable.HorizontalFlick
+                    Row {
+                        id: photoRow
+                        spacing: 10
+                        Item {
+                            width: 120; height: 86
+                            Rectangle {
+                                anchors.fill: parent; radius: 16
+                                color: ori.photoPick === "" ? Theme.onTile : Theme.glass
+                                border.width: 1; border.color: Theme.line
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Shuffle"
+                                font.family: Theme.uiFont; font.pixelSize: 18; font.weight: Font.Bold
+                                color: ori.photoPick === "" ? Theme.onTileInk : Theme.ink
+                            }
+                            MouseArea { anchors.fill: parent; onClicked: ori.run("ui.photo", { name: "" }) }
+                        }
+                        Repeater {
+                            model: ori.wallpaperPhotos
+                            Item {
+                                id: thumb
+                                required property var modelData
+                                property bool confirming: false
+                                width: 136; height: 86
+                                Image {
+                                    anchors.fill: parent; anchors.margins: 3
+                                    source: thumb.modelData.url
+                                    sourceSize.width: 272; sourceSize.height: 172
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                }
+                                Rectangle {
+                                    anchors.fill: parent; radius: 14
+                                    color: "transparent"
+                                    border.width: ori.photoPick === thumb.modelData.name ? 4 : 1
+                                    border.color: ori.photoPick === thumb.modelData.name ? Theme.accent : Theme.line
+                                }
+                                MouseArea { anchors.fill: parent; onClicked: ori.run("ui.photo", { name: thumb.modelData.name }) }
+                                Rectangle {
+                                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 6
+                                    width: thumb.confirming ? 76 : 30; height: 30; radius: 15
+                                    color: thumb.confirming ? "#ff453a" : Qt.rgba(0, 0, 0, 0.55)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: thumb.confirming ? "Remove" : "×"
+                                        font.family: Theme.uiFont; font.pixelSize: thumb.confirming ? 14 : 20; font.weight: Font.Bold
+                                        color: "#ffffff"
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent; anchors.margins: -6
+                                        onClicked: {
+                                            if (thumb.confirming) ori.run("ui.photo", { name: thumb.modelData.name, action: "delete" })
+                                            else { thumb.confirming = true; undoConfirm.restart() }
+                                        }
+                                    }
+                                    Timer { id: undoConfirm; interval: 3000; onTriggered: thumb.confirming = false }
+                                }
+                            }
+                        }
+                    }
+                }
+                // How to add photos from a phone.
+                Rectangle {
+                    width: parent.width; height: addCol.height + 28; radius: 18
+                    color: Theme.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.04)
+                    Column {
+                        id: addCol
+                        x: 18; y: 14; width: parent.width - 36
+                        spacing: 4
+                        Text {
+                            text: ori.wallpaperPhotos.length ? "Add more from your phone" : "Add photos from your phone"
+                            font.family: Theme.uiFont; font.pixelSize: 18; font.weight: Font.Bold; color: Theme.ink
+                        }
+                        Text {
+                            width: parent.width; wrapMode: Text.WordWrap
+                            text: "On the same Wi-Fi, open  " + ori.photoAddress + "  and type the code"
+                            font.family: Theme.uiFont; font.pixelSize: 15; color: Theme.muted
+                        }
+                        Text {
+                            text: ori.photoCode
+                            font.family: Theme.clockFont; font.pixelSize: 40; font.weight: Font.Bold; font.letterSpacing: 8
+                            color: Theme.accent
+                        }
+                    }
+                }
+
                 Text {
                     text: "NIGHT MODE  " + (ori.nightSettings.from || "23:00") + "–" + (ori.nightSettings.until || "07:00")
                     font.family: Theme.uiFont; font.pixelSize: 14; font.weight: Font.Bold; font.letterSpacing: 1.5; color: Theme.muted

@@ -5,7 +5,7 @@ import "."
 // The wallpaper behind every page, for Liquid Glass.
 //   ori.wallpaper: off | soft | forest | album | photo | auto
 //   soft  = big, blurred glows of your clock palette's colours (Apple-style abstract)
-//   auto  = the album art while music plays, otherwise your photo, otherwise soft.
+//   auto  = your photos (shuffling), otherwise soft. Album art only when you pick "album".
 // The picture is drawn sharp at the back with a soft veil over it (so text stays readable),
 // and blurred ONCE into `frosted`, which every glass panel and the glass digits sample.
 // Loaded through a Loader in Main.qml, so a problem here can't stop Ori starting.
@@ -28,10 +28,10 @@ Item {
     readonly property string picture: {
         if (mode === "off") return ""
         if (mode === "album") return art || ""
-        if (mode === "photo") return ori.wallpaperPhoto || ""
+        if (mode === "photo") return ori.wallpaperPhoto || "soft"
         if (mode === "forest") return forestUrl
         if (mode === "soft") return "soft"
-        return art || ori.wallpaperPhoto || "soft"                 // auto
+        return ori.wallpaperPhoto || "soft"                        // auto
     }
     readonly property bool isArt: picture !== "" && picture === art
     readonly property bool isSoft: picture === "soft"
