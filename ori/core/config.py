@@ -171,12 +171,23 @@ def _merge(base, extra):
     return base
 
 
+LOAD_ERROR = ""   # set when ori.toml has a mistake; Ori then starts with the defaults
+
+
 def load():
+    global LOAD_ERROR
     cfg = copy.deepcopy(DEFAULTS)
     path = CONFIG_DIR / "ori.toml"
     if path.exists():
-        with path.open("rb") as handle:
-            _merge(cfg, tomllib.load(handle))
+        try:
+            with path.open("rb") as handle:
+                _merge(cfg, tomllib.load(handle))
+            LOAD_ERROR = ""
+        except tomllib.TOMLDecodeError as exc:
+            # A typo shouldn't take the whole clock down: warn and carry on with the defaults.
+            LOAD_ERROR = f"ori.toml has a mistake ({exc}); using the default settings"
+            import sys
+            print("WARNING: " + LOAD_ERROR, file=sys.stderr)
     for folder in (CONFIG_DIR, DATA_DIR, STATE_DIR, CACHE_DIR, RUNTIME_DIR):
         folder.mkdir(parents=True, exist_ok=True)
     return cfg

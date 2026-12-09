@@ -113,6 +113,8 @@ def main():
     net.start()
     commands = Dispatcher()
     bridge = Bridge(cfg, commands)
+    if config.LOAD_ERROR:
+        QTimer.singleShot(4000, lambda: bridge.toast.emit("Settings file has a mistake; using defaults"))
 
     spotify = SpotifyService(cfg["spotify"], net)
     lyrics = LyricsService(net)
