@@ -50,7 +50,7 @@ function cutout(cv,k){k=k==null?.5:k;const w=cv.width,h=cv.height,n=w*h,ctx=cv.g
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<rw||y<rw||x>=w-rw||y>=h-rw)bi.push(y*w+x);
  const BG=km(bi,4);if(!BG.length)return{ok:false};
  let vs=0;for(const p of bi){const v=near(p,BG);vs+=v*v}const R=Math.max(14,2.2*Math.sqrt(vs/bi.length));
- const shd=p=>{for(const c of BG){const cc=c[0]*c[0]+c[1]*c[1]+c[2]*c[2]||1,t=(bl[p*3]*c[0]+bl[p*3+1]*c[1]+bl[p*3+2]*c[2])/cc;if(t>=.55&&t<=.99&&Math.sqrt(d2(p,[c[0]*t,c[1]*t,c[2]*t]))<R*.7)return true}return false};
+ const shd=p=>{for(const c of BG){const cc=c[0]*c[0]+c[1]*c[1]+c[2]*c[2]||1,t=(bl[p*3]*c[0]+bl[p*3+1]*c[1]+bl[p*3+2]*c[2])/cc;if(t>=.55&&t<=.97&&Math.sqrt(d2(p,[c[0]*t,c[1]*t,c[2]*t]))<R*.45)return true}return false};
  const fi=[],fs=[],cd=[],fx0=w*.28|0,fx1=w*.72|0,fy0=h*.28|0,fy1=h*.72|0;let tot=0;
  for(let y=fy0;y<fy1;y++)for(let x=fx0;x<fx1;x++){tot++;const p=y*w+x,a=near(p,BG);cd.push(a);if(a>R*1.2){fi.push(p);if(!shd(p))fs.push(p)}}
  if(fi.length<tot*.1)return{ok:false};
@@ -62,35 +62,79 @@ function cutout(cv,k){k=k==null?.5:k;const w=cv.width,h=cv.height,n=w*h,ctx=cv.g
  for(let x=0;x<w;x++){push(x,0);push(x,h-1)}for(let y=0;y<h;y++){push(0,y);push(w-1,y)}
  while(qh<qt){const p=q[qh++],x=p%w,y=(p/w)|0;if(x>0)push(x-1,y);if(x<w-1)push(x+1,y);if(y>0)push(x,y-1);if(y<h-1)push(x,y+1)}
  let fg=new Uint8Array(n);for(let p=0;p<n;p++)fg[p]=bg[p]?0:1;
- for(let it=0;it<2;it++){const nf=new Uint8Array(n);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let c=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx>=0&&xx<w&&fg[yy*w+xx])c++}}nf[y*w+x]=c>=5?1:0}fg=nf}
+ const sm=(src,need)=>{const nf=new Uint8Array(n);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let c=0,t=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx>=0&&xx<w){t++;if(src[yy*w+xx])c++}}}nf[y*w+x]=need<0?(c>0?1:0):(c===t?1:0)}return nf};
+ fg=sm(sm(fg,-1),1);fg=sm(sm(fg,-1),1);
  const lab=new Int32Array(n),sz=[0];let nl=0;
  for(let p0=0;p0<n;p0++){if(!fg[p0]||lab[p0])continue;nl++;let s=0;qh=0;qt=0;q[qt++]=p0;lab[p0]=nl;
   while(qh<qt){const p=q[qh++],x=p%w,y=(p/w)|0;s++;const nb=[x>0?p-1:-1,x<w-1?p+1:-1,y>0?p-w:-1,y<h-1?p+w:-1];for(const m of nb)if(m>=0&&fg[m]&&!lab[m]){lab[m]=nl;q[qt++]=m}}sz.push(s)}
  const big=Math.max(...sz);for(let p=0;p<n;p++)if(fg[p]&&sz[lab[p]]<Math.max(big*.12,n*.015))fg[p]=0;
+ {const out=new Uint8Array(n);qh=0;qt=0;const pb=(x,y)=>{const p=y*w+x;if(!fg[p]&&!out[p]){out[p]=1;q[qt++]=p}};
+  for(let x=0;x<w;x++){pb(x,0);pb(x,h-1)}for(let y=0;y<h;y++){pb(0,y);pb(w-1,y)}
+  while(qh<qt){const p=q[qh++],x=p%w,y=(p/w)|0;if(x>0)pb(x-1,y);if(x<w-1)pb(x+1,y);if(y>0)pb(x,y-1);if(y<h-1)pb(x,y+1)}
+  for(let p=0;p<n;p++)if(!out[p])fg[p]=1}
  let cnt=0;for(let p=0;p<n;p++)cnt+=fg[p];if(cnt<n*.04||cnt>n*.92)return{ok:false};
  for(let p=0;p<n;p++)bg[p]=fg[p]?0:1;
  const e1=new Uint8Array(n),nb=(a,p,x,y)=>(x>0&&a[p-1])||(x<w-1&&a[p+1])||(y>0&&a[p-w])||(y<h-1&&a[p+w]);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(!bg[p]&&nb(bg,p,x,y))e1[p]=1}
- let x0=w,y0=h,x1=0,y1=0;const mask=new Uint8Array(n);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(bg[p]||e1[p]){d[p*4+3]=0;continue}
-  mask[p]=1;if(nb(e1,p,x,y))d[p*4+3]=170;
-  if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
- if(x1<=x0||y1<=y0)return{ok:false};
- const tmp=document.createElement("canvas");tmp.width=w;tmp.height=h;tmp.getContext("2d").putImageData(img,0,0);
- const pad=4;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(h-1,y1+pad);
- const out=document.createElement("canvas");out.width=x1-x0+1;out.height=y1-y0+1;out.getContext("2d").drawImage(tmp,x0,y0,out.width,out.height,0,0,out.width,out.height);
- return{ok:true,canvas:out,mask,w,h}}
+ const mask=new Uint8Array(n);let kept=0;
+ for(let p=0;p<n;p++)if(!bg[p]&&!e1[p]){mask[p]=1;kept++}
+ if(!kept)return{ok:false};
+ return{ok:true,mask,w,h}}
 function dominant(cv){const d=cv.getContext("2d").getImageData(0,0,cv.width,cv.height).data,bins=new Map();let n=0;
  for(let i=0;i<d.length;i+=16){if(d[i+3]<200)continue;n++;const r=d[i],g=d[i+1],b=d[i+2],k=(r>>4)<<8|(g>>4)<<4|(b>>4),e=bins.get(k)||[0,0,0,0];e[0]++;e[1]+=r;e[2]+=g;e[3]+=b;bins.set(k,e)}
  if(!n)return null;let best=null;for(const e of bins.values())if(!best||e[0]>best[0])best=e;
  const hx=v=>Math.round(v).toString(16).padStart(2,"0");return"#"+hx(best[1]/best[0])+hx(best[2]/best[0])+hx(best[3]/best[0])}
-function renderCut(cv,k){const c=k<0?{ok:false}:cutout(cv,k),fin=c.ok?c.canvas:cv;let photo;
- if(c.ok){photo=fin.toDataURL("image/webp",.85);if(photo.indexOf("data:image/webp")!==0)photo=fin.toDataURL("image/png")}else photo=fin.toDataURL("image/jpeg",.8);
- return{photo,cut:c.ok,color:dominant(fin)}}
+// The photo with everything outside mask (1 = keep) made transparent, edges softened, cropped.
+function compose(cv,mask){const w=cv.width,h=cv.height,src=cv.getContext("2d").getImageData(0,0,w,h).data,d=new Uint8ClampedArray(src);
+ const off=(p,x,y)=>(x>0&&!mask[p-1])||(x<w-1&&!mask[p+1])||(y>0&&!mask[p-w])||(y<h-1&&!mask[p+w]);
+ let x0=w,y0=h,x1=0,y1=0;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(!mask[p]){d[p*4+3]=0;continue}if(off(p,x,y))d[p*4+3]=170;
+  if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ if(x1<=x0||y1<=y0)return null;
+ const tmp=document.createElement("canvas");tmp.width=w;tmp.height=h;tmp.getContext("2d").putImageData(new ImageData(d,w,h),0,0);
+ const pad=4;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(h-1,y1+pad);
+ const out=document.createElement("canvas");out.width=x1-x0+1;out.height=y1-y0+1;out.getContext("2d").drawImage(tmp,x0,y0,out.width,out.height,0,0,out.width,out.height);return out}
+function toPhoto(fin,cut){if(!cut)return fin.toDataURL("image/jpeg",.8);let p=fin.toDataURL("image/webp",.85);if(p.indexOf("data:image/webp")!==0)p=fin.toDataURL("image/png");return p}
+function renderCut(cv,k){const c=k<0?{ok:false}:cutout(cv,k),fin=c.ok?compose(cv,c.mask):null;
+ if(!fin)return{photo:toPhoto(cv,false),cut:false,color:dominant(cv),mask:null};
+ return{photo:toPhoto(fin,true),cut:true,color:dominant(fin),mask:c.mask}}
+function fromMask(cv,mask){const fin=compose(cv,mask);if(!fin)return{photo:toPhoto(cv,false),cut:false,color:dominant(cv)};return{photo:toPhoto(fin,true),cut:true,color:dominant(fin)}}
 // Ori's screen is bigger than the prototype's, so photos are kept at up to 480 px (was 300).
 async function prepPhoto(file){const im=await loadImg(file),s=Math.min(1,480/Math.max(im.width,im.height)),cv=document.createElement("canvas");
  cv.width=Math.max(1,Math.round(im.width*s));cv.height=Math.max(1,Math.round(im.height*s));cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
- const jpeg=await new Promise(r=>cv.toBlob(r,"image/jpeg",.8));return Object.assign(renderCut(cv,.5),{jpeg,src:cv})}
+ const jpeg=await new Promise(r=>cv.toBlob(r,"image/jpeg",.8));return Object.assign(renderCut(cv,.4),{jpeg,src:cv})}
+/* ---- touch-up brush: paint back what the cutout removed, or erase leftover background ---- */
+function touchUp(src,startMask,done){
+ const w=src.width,h=src.height,n=w*h,base=src.getContext("2d").getImageData(0,0,w,h).data;
+ let mask=startMask?new Uint8Array(startMask):new Uint8Array(n).fill(1),mode="restore",rad=Math.max(4,Math.round(Math.max(w,h)*.03)),undo=[],painting=false,last=null;
+ const view=document.createElement("canvas");view.width=w;view.height=h;
+ view.style.cssText="width:100%;max-height:62vh;object-fit:contain;touch-action:none;border-radius:14px;display:block;margin:0 auto;"+
+  "background-color:#fff;background-image:repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%);background-size:16px 16px";
+ const ctx=view.getContext("2d"),img=new ImageData(w,h);
+ function draw(){const d=img.data;for(let p=0;p<n;p++){const i=p*4;if(mask[p]){d[i]=base[i];d[i+1]=base[i+1];d[i+2]=base[i+2];d[i+3]=255}
+   else{d[i]=base[i]*.45+255*.55;d[i+1]=base[i+1]*.45+70*.55;d[i+2]=base[i+2]*.45+70*.55;d[i+3]=110}}ctx.putImageData(img,0,0)}
+ function dab(cx,cy){const v=mode==="restore"?1:0,r2=rad*rad;
+  for(let y=Math.max(0,cy-rad|0);y<=Math.min(h-1,cy+rad|0);y++)for(let x=Math.max(0,cx-rad|0);x<=Math.min(w-1,cx+rad|0);x++){const dx=x-cx,dy=y-cy;if(dx*dx+dy*dy<=r2)mask[y*w+x]=v}}
+ function at(e){const r=view.getBoundingClientRect(),s=Math.min(r.width/w,r.height/h),ox=r.left+(r.width-w*s)/2,oy=r.top+(r.height-h*s)/2;return[(e.clientX-ox)/s,(e.clientY-oy)/s]}
+ function stroke(e){const[x,y]=at(e);if(last){const[lx,ly]=last,steps=Math.max(1,Math.ceil(Math.hypot(x-lx,y-ly)/(rad/2)));for(let i=1;i<=steps;i++)dab(lx+(x-lx)*i/steps,ly+(y-ly)*i/steps)}else dab(x,y);last=[x,y];draw()}
+ view.addEventListener("pointerdown",e=>{e.preventDefault();view.setPointerCapture(e.pointerId);undo.push(new Uint8Array(mask));if(undo.length>15)undo.shift();painting=true;last=null;stroke(e)});
+ view.addEventListener("pointermove",e=>{if(painting)stroke(e)});
+ const stop=()=>{painting=false;last=null};view.addEventListener("pointerup",stop);view.addEventListener("pointercancel",stop);
+ const ov=el("div",{style:"position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top)) 14px 24px"});
+ const modeBtn=(m,label)=>el("button",{type:"button",className:mode===m?"pri":"",textContent:label,on:{click:()=>{mode=m;bar()}}});
+ const sizeBtn=(r,label)=>el("button",{type:"button",className:rad===r?"pri":"",textContent:label,style:"padding:8px 12px",on:{click:()=>{rad=r;bar()}}});
+ const S=Math.max(w,h),sizes=[Math.max(3,Math.round(S*.015)),Math.max(4,Math.round(S*.03)),Math.max(6,Math.round(S*.06))];
+ if(!sizes.includes(rad))rad=sizes[1];
+ const tools=el("div");
+ function bar(){tools.textContent="";tools.append(
+  el("div",{className:"row m"},modeBtn("restore","Restore"),modeBtn("erase","Erase"),el("span",{className:"meta",textContent:"Brush"}),sizeBtn(sizes[0],"S"),sizeBtn(sizes[1],"M"),sizeBtn(sizes[2],"L")),
+  el("div",{className:"row m"},el("button",{type:"button",textContent:"Undo",on:{click:()=>{if(undo.length){mask=undo.pop();draw()}}}}),
+   el("button",{type:"button",textContent:"Keep everything",on:{click:()=>{undo.push(new Uint8Array(mask));mask.fill(1);draw()}}}),
+   el("span",{style:"flex:1"}),el("button",{type:"button",textContent:"Cancel",on:{click:()=>ov.remove()}}),
+   el("button",{type:"button",className:"pri",textContent:"Done",on:{click:()=>{ov.remove();done({mask})}}})))}
+ ov.append(el("h2",{style:"margin-top:4px",textContent:"Touch up"}),
+  el("p",{className:"meta",style:"margin:0 0 10px",textContent:"Paint with your finger. Restore brings back parts that were cut off (shown faded red); Erase removes leftover background."}),view,tools);
+ bar();draw();document.body.append(ov)}
 /* ---- talking to Ori ---- */
 function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)})}
 let CODE="";try{CODE=localStorage.getItem("oriCode")||""}catch(e){}
@@ -109,13 +153,13 @@ const sideIn=el("input",{type:"file",accept:"image/*",style:"display:none",on:{c
 document.body.append(cam,many,sideIn);
 async function addSide(file){
  try{const p=await prepPhoto(file);
-  if(sideFor==="draft"&&draft){draft.side=p.photo;draft.sideCut=p.cut;draft.sideSrc=p.src;render();return}
+  if(sideFor==="draft"&&draft){draft.side=p.photo;draft.sideCut=p.cut;draft.sideSrc=p.src;draft.sideMask=p.mask;render();return}
   if(sideFor){flash="Adding the side view…";render();await api("/wardrobe/side",{id:sideFor,photo:p.photo,cut:p.cut});flash="Side view added.";await refresh()}}
  catch(e){if(e.message!=="code"){flash="Couldn’t use that photo.";render()}}}
 async function handle(fl){const files=[...fl].filter(f=>/^image\//.test(f.type)||/\.(heic|jpe?g|png|webp)$/i.test(f.name));if(!files.length)return;flash="";
  if(files.length===1)await single(files[0]);else await runBatch(files)}
-async function single(file){draft={stat:"Preparing photo…",name:"",cat:"top",color:"#8aa0b8",photo:null,cut:false,src:null,k:.5,meta:null};batch=null;render();
- try{const p=await prepPhoto(file);Object.assign(draft,{photo:p.photo,cut:p.cut,src:p.src,color:p.color||draft.color});
+async function single(file){draft={stat:"Preparing photo…",name:"",cat:"top",color:"#8aa0b8",photo:null,cut:false,src:null,k:.4,mask:null,meta:null};batch=null;render();
+ try{const p=await prepPhoto(file);Object.assign(draft,{photo:p.photo,cut:p.cut,src:p.src,mask:p.mask,color:p.color||draft.color});
   draft.stat=(p.cut?"Background removed. ":"Couldn’t find the edges, so the background is kept. Try the slider, or a contrasting surface. ")+(INFO.ai?"Asking Ori what it is…":"");render();
   const sc=await scanPhoto(p.jpeg);
   if(sc){if(sc.name)draft.name=sc.name;if(sc.cat)draft.cat=sc.cat;draft.meta={f:sc.f,season:sc.season,tags:sc.tags};draft.stat="Scanned. Check the details, then tap Add."}
@@ -133,8 +177,11 @@ async function runBatch(files){draft=null;busy=true;batch={rows:files.map(f=>({n
  batch.done=true;busy=false;await refresh()}
 function cutCtl(){const st=el("span",{className:"meta",textContent:draft.cut?"Background removed":"Original photo"});
  const apply=k=>{draft.k=k;Object.assign(draft,renderCut(draft.src,k));const im=document.getElementById("cutprev");if(im)im.style.backgroundImage="url("+draft.photo+")";const c=document.getElementById("colorin");if(c)c.value=draft.color;st.textContent=draft.cut?"Background removed":k<0?"Original photo":"Couldn’t find the edges at this setting"};
- let tm=0;const sl=el("input",{type:"range",min:0,max:100,value:Math.round((draft.k<0?.5:draft.k)*100),on:{input:e=>{clearTimeout(tm);const v=Number(e.target.value)/100;tm=setTimeout(()=>apply(v),50)}}});
- return el("div",{className:"row m"},el("span",{className:"meta",textContent:"Cutout"}),sl,el("button",{type:"button",textContent:"Original",on:{click:()=>apply(-1)}}),el("button",{type:"button",textContent:"Cut out",on:{click:()=>{sl.value=50;apply(.5)}}}),st)}
+ let tm=0;const sl=el("input",{type:"range",min:0,max:100,value:Math.round((draft.k<0?.4:draft.k)*100),on:{input:e=>{clearTimeout(tm);const v=Number(e.target.value)/100;tm=setTimeout(()=>apply(v),50)}}});
+ return el("div",{},
+  el("div",{className:"row m"},el("span",{className:"meta",textContent:"Keep more"}),sl,el("span",{className:"meta",textContent:"Cut more"})),
+  el("div",{className:"row m"},el("button",{type:"button",className:"pri",textContent:"Touch up",on:{click:()=>touchUp(draft.src,draft.mask,r=>{draft.mask=r.mask;Object.assign(draft,fromMask(draft.src,r.mask));draft.stat="Touched up. Check the details, then tap Add.";render()})}}),
+   el("button",{type:"button",textContent:"Original",on:{click:()=>apply(-1)}}),el("button",{type:"button",textContent:"Auto",on:{click:()=>{sl.value=40;apply(.4)}}}),st))}
 function draftCard(){const d=draft,name=el("input",{type:"text",placeholder:"Item name, e.g. denim jacket",value:d.name,on:{input:e=>{d.name=e.target.value}}}),
  cat=el("select",{on:{change:e=>{d.cat=e.target.value}}},Object.keys(LABEL).map(c=>el("option",{value:c,textContent:LABEL[c],selected:c===d.cat}))),
  col=el("input",{type:"color",id:"colorin",value:d.color,title:"Main colour",on:{input:e=>{d.color=e.target.value}}});
@@ -145,6 +192,7 @@ function draftCard(){const d=draft,name=el("input",{type:"text",placeholder:"Ite
   d.src?cutCtl():"",
   el("div",{className:"row m"},d.side?el("div",{className:"prev chk",style:"height:110px;aspect-ratio:3/4;background-image:url("+d.side+");background-position:center;background-size:contain;background-repeat:no-repeat"}):"",
    el("button",{type:"button",textContent:d.side?"Change side view":"+ Side view (optional)",on:{click:()=>{sideFor="draft";sideIn.click()}}}),
+   d.side?el("button",{type:"button",textContent:"Touch up",on:{click:()=>touchUp(d.sideSrc,d.sideMask,r=>{d.sideMask=r.mask;const f=fromMask(d.sideSrc,r.mask);d.side=f.photo;d.sideCut=f.cut;render()})}}):"",
    d.side?el("button",{type:"button",textContent:"Remove",on:{click:()=>{d.side=null;render()}}}):"",
    el("span",{className:"meta",textContent:d.side?(d.sideCut?"Side view, background removed":"Side view, background kept"):"Shown when you switch Ori's board to Side."})),
   el("p",{className:"meta",textContent:d.stat}),el("div",{className:"row m"},name,cat,col),el("div",{className:"row m"},add,el("button",{textContent:"Cancel",on:{click:()=>{draft=null;render()}}})))}
