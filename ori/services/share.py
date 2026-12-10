@@ -30,12 +30,26 @@ import datetime as dt
 import json
 import logging
 import threading
+import socket
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 log = logging.getLogger("share")
 ACTIONS = ("toggle", "start", "pause", "stop")
+
+
+class _DualStackServer(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        try:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        except (OSError, AttributeError):
+            pass
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.socket.bind(self.server_address)
+        self.server_name, self.server_port = "ori", self.server_address[1]   # no slow reverse lookup
 
 
 def focus_state(bridge):
@@ -111,7 +125,8 @@ class ShareServer:
                     code = urllib.parse.quote(share.photos.code)
                     self._json(200, {"items": [
                         {"id": i["id"], "name": i["name"], "cat": i["cat"], "color": i.get("color"), "cut": bool(i.get("cut")),
-                         "photo": f"/wardrobe/file/{urllib.parse.quote(i['photo'])}?code={code}" if i.get("photo") else ""}
+                         "photo": f"/wardrobe/file/{urllib.parse.quote(i['photo'])}?code={code}" if i.get("photo") else "",
+                         "side": f"/wardrobe/file/{urllib.parse.quote(i['side'])}?code={code}" if i.get("side") else ""}
                         for i in share.wardrobe.items]})
                 elif path.startswith("/wardrobe/file/") and share.wardrobe is not None:
                     if not self._code_ok():
@@ -193,6 +208,9 @@ class ShareServer:
                     return self._json(200 if ok else 400, {"ok": True, "id": msg} if ok else {"error": msg})
                 if action == "delete":
                     return self._json(200, {"ok": True, "say": w.delete(str(data.get("id") or ""))})
+                if action == "side":
+                    ok, msg = w.set_side(str(data.get("id") or ""), data.get("photo"), bool(data.get("cut")))
+                    return self._json(200 if ok else 400, {"ok": True} if ok else {"error": msg})
                 if action == "scan":
                     return self._json(200, w.scan(str(data.get("image") or "")))
                 return self._json(404, {"error": "not found"})
@@ -218,11 +236,16 @@ class ShareServer:
                 pass
 
         try:
-            self.httpd = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-            self.httpd.daemon_threads = True
-        except OSError as exc:
-            log.warning("sharing off: port %d unavailable (%s)", port, exc)
-            return
+            # IPv6 and IPv4 together: phones resolve aiclock.local to the Pi's IPv6 address first,
+            # and an IPv4-only server made every request wait for that to time out (slow page).
+            self.httpd = _DualStackServer(("::", port), Handler)
+        except OSError:
+            try:
+                self.httpd = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+            except OSError as exc:
+                log.warning("sharing off: port %d unavailable (%s)", port, exc)
+                return
+        self.httpd.daemon_threads = True
         threading.Thread(target=self.httpd.serve_forever, name="share", daemon=True).start()
         log.info("sharing the Focus garden on port %d", port)
 

@@ -112,6 +112,16 @@ def _(m, t): return "ui.page", {"page": "wardrobe"}
 @rule(r"\b(?:shuffle|change)(?: my| the)? outfit\b|\b(?:new|another|different) outfit\b")
 def _(m, t): return "wardrobe.shuffle", {}
 
+@rule(r"\b(?:does|do) (?:this|it|my outfit|these|this outfit|everything) (?:match|go together|work|look good)|"
+      r"\bcheck (?:my |this |the )?(?:outfit|look)\b|\bdo these go together\b|\bis this (?:outfit|look) (?:ok|okay|good)")
+def _(m, t): return "wardrobe.check", {}
+
+@rule(r"\b(?:next|another|different|other) look\b|\bshow me (?:another|a different) (?:look|one)\b")
+def _(m, t): return "wardrobe.look", {"dir": 1}
+
+@rule(r"\b(?:previous|last|go back to the (?:last|previous)) look\b")
+def _(m, t): return "wardrobe.look", {"dir": -1}
+
 @rule(r"\bsave (?:this |the |my )?(?:outfit|look)\b")
 def _(m, t): return "wardrobe.save", {}
 

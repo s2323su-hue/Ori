@@ -33,6 +33,18 @@ def kind_of(data):
     return None
 
 
+def _lan_ip():
+    """This Pi's address on the Wi-Fi (no packet is sent), as a fallback when .local is slow."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return "" if ip.startswith("127.") else ip
+    except OSError:
+        return ""
+
+
 class Photos:
     def __init__(self, cfg, bridge):
         self.cfg, self.bridge = cfg, bridge
@@ -47,9 +59,12 @@ class Photos:
             code_file.write_text(f"{random.randint(0, 9999):04d}")
         self.code = code_file.read_text().strip()
         host = socket.gethostname() or "aiclock"
-        self.address = f"{host}.local:{int(cfg.get('port', 8790))}/photos"
+        port = int(cfg.get("port", 8790))
+        self.address = f"{host}.local:{port}/photos"
+        self.ip = _lan_ip()
         bridge.set("photoCode", self.code)
         bridge.set("photoAddress", self.address)
+        bridge.set("shareIp", f"{self.ip}:{port}" if self.ip else "")
         self._shown = ""
         self.refresh()
 

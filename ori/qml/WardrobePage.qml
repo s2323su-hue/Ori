@@ -21,7 +21,11 @@ Item {
         return m
     }
     readonly property color accent: Theme.digits[0]
-    property string tab: "outfit"          // outfit | closet | saved
+    property string tab: "outfit"          // outfit | closet | saved | add
+    property string view: "front"          // the board: front | side photos
+    readonly property var match: wd.match || ({})
+    readonly property var check: wd.check || ({})
+    readonly property var looks: wd.looks || []
     property string filter: ""             // closet filter: "" or a category
     property int lastDir: 1                // which way the last swap slid
     readonly property var catLabel: ({ top: "Top", bottom: "Bottoms", shoes: "Shoes", acc: "Accessory" })
@@ -39,6 +43,12 @@ Item {
     // Where each piece lies on the board: [x, y, width, height] as fractions, like the prototype's
     // flat-lay, reshaped for the wider board.
     function geo(slot) {
+        if (view === "side")      // side on: everything narrower, stacked down the middle
+            return slot === "hat" ? [0.37, 0.015, 0.26, 0.15]
+                 : slot === "top" ? [0.26, 0.11, 0.46, 0.40]
+                 : slot === "bottom" ? [0.30, 0.46, 0.38, 0.38]
+                 : slot === "shoes" ? [0.26, 0.81, 0.46, 0.18]
+                 : [0.74, 0.40, 0.22, 0.20]
         return slot === "hat" ? [0.33, 0.015, 0.34, 0.15]
              : slot === "top" ? [0.13, 0.12, 0.62, 0.40]
              : slot === "bottom" ? [0.20, 0.46, 0.48, 0.38]
@@ -51,6 +61,14 @@ Item {
         x: 64; y: 40
         text: "Wardrobe"
         font.family: Theme.uiFont; font.pixelSize: 54; font.weight: Font.Black; color: Theme.ink
+    }
+
+    // Front / Side
+    Row {
+        x: boardBox.x + boardBox.width - width; y: 52
+        spacing: 8
+        Pill { text: "Front"; height: 50; fontSize: 17; on: page.view === "front"; onClicked: page.view = "front" }
+        Pill { text: "Side"; height: 50; fontSize: 17; on: page.view === "side"; onClicked: page.view = "side" }
     }
 
     // ---------- the board ----------
@@ -82,6 +100,13 @@ Item {
                     readonly property int pool: page.counts[cat] || 0
                     readonly property bool canCycle: (cat === "acc" ? pool + 1 : pool) > 1
                     readonly property bool small: cat === "acc"
+                    readonly property bool sideShot: page.view === "side" && piece !== null && piece.sideUrl !== ""
+                    readonly property string photo: piece === null ? "" : (sideShot ? piece.sideUrl : piece.url)
+                    readonly property bool photoCut: piece !== null && (sideShot ? piece.sideCut : piece.cut)
+                    // no side photo yet: the front photo, a little narrower, so the side board still reads
+                    readonly property real squeeze: page.view === "side" && !sideShot ? 0.72 : 1
+                    Behavior on x { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
                     visible: piece !== null || pool > 0
                     x: board.width * g[0]; y: board.height * g[1]
                     width: board.width * g[2]; height: board.height * g[3]
@@ -102,8 +127,9 @@ Item {
                     Image {
                         id: cutImg
                         anchors.fill: parent
-                        visible: slot.piece !== null && slot.piece.url !== "" && slot.piece.cut
-                        source: visible ? slot.piece.url : ""
+                        visible: slot.photo !== "" && slot.photoCut
+                        source: visible ? slot.photo : ""
+                        transform: Scale { origin.x: cutImg.width / 2; xScale: slot.squeeze }
                         sourceSize.width: 520; sourceSize.height: 520
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
@@ -120,16 +146,17 @@ Item {
                     }
                     // a photo with its background kept: a little white-bordered print
                     Rectangle {
-                        visible: slot.piece !== null && slot.piece.url !== "" && !slot.piece.cut
+                        visible: slot.photo !== "" && !slot.photoCut
                         anchors.centerIn: parent
                         width: rawImg.paintedWidth + 12; height: rawImg.paintedHeight + 12
+                        transform: Scale { origin.x: (rawImg.paintedWidth + 12) / 2; xScale: slot.squeeze }
                         radius: 6
                         color: "#ffffff"
                         Image {
                             id: rawImg
                             anchors.centerIn: parent
                             width: slot.width - 12; height: slot.height - 12
-                            source: parent.visible ? slot.piece.url : ""
+                            source: parent.visible ? slot.photo : ""
                             sourceSize.width: 520; sourceSize.height: 520
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
@@ -137,9 +164,9 @@ Item {
                     }
                     // no photo: a colour swatch with its name
                     Rectangle {
-                        visible: slot.piece !== null && slot.piece.url === ""
+                        visible: slot.piece !== null && slot.photo === ""
                         anchors.centerIn: parent
-                        width: parent.width * 0.78; height: parent.height * 0.78
+                        width: parent.width * 0.78 * slot.squeeze; height: parent.height * 0.78
                         radius: 22
                         color: slot.piece ? slot.piece.color : "transparent"
                         Text {
@@ -229,18 +256,48 @@ Item {
         }
 
         // ===== Outfit: why it works, shuffle, save, locks, the stylist =====
-        Column {
-            y: 76; width: parent.width
-            spacing: 14
+        Flickable {
+            y: 76; width: parent.width; height: parent.height - 76
             visible: page.tab === "outfit"
+            contentHeight: outfitCol.height + 10
+            clip: true
+            flickableDirection: Flickable.VerticalFlick
+        Column {
+            id: outfitCol
+            width: parent.width
+            spacing: 14
 
             Item {
-                width: parent.width; height: Math.max(96, whyText.implicitHeight + 40)
+                width: parent.width; height: Math.max(96, whyCol.implicitHeight + 36)
                 Glass { anchors.fill: parent; radius: 24 }
                 Rectangle { x: 18; y: 18; width: 4; height: parent.height - 36; radius: 2; color: page.accent }
+                Column {
+                    id: whyCol
+                    x: 36; width: parent.width - 60; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                // the stylist's looks: "Look 2 of 3" with ‹ ›
+                Row {
+                    visible: page.looks.length > 1
+                    spacing: 10
+                    Rectangle {
+                        width: 38; height: 38; radius: 19; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
+                        Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -2; text: "‹"; font.pixelSize: 26; color: Theme.ink }
+                        MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: ori.run("wardrobe.look", { dir: -1 }) }
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Look " + ((page.wd.lookIndex || 0) + 1) + " of " + page.looks.length
+                        font.family: Theme.uiFont; font.pixelSize: 15; font.weight: Font.Bold; font.letterSpacing: 1; color: Theme.muted
+                    }
+                    Rectangle {
+                        width: 38; height: 38; radius: 19; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.06)
+                        Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -2; text: "›"; font.pixelSize: 26; color: Theme.ink }
+                        MouseArea { anchors.fill: parent; anchors.margins: -4; onClicked: ori.run("wardrobe.look", { dir: 1 }) }
+                    }
+                }
                 Text {
                     id: whyText
-                    x: 36; width: parent.width - 60; anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
                     wrapMode: Text.WordWrap
                     text: page.wd.status ? page.wd.status : (page.wd.why || "Shuffle for a new look, or ask the stylist below.")
                     font.family: Theme.uiFont; font.pixelSize: 20; color: Theme.ink; lineHeight: 1.15
@@ -251,11 +308,62 @@ Item {
                         NumberAnimation { target: whyText; property: "opacity"; to: 1; duration: 600 }
                     }
                 }
+                // the instant match meter (no AI): how well the colours, formality and season go together
+                Row {
+                    visible: (page.match.label || "") !== ""
+                    spacing: 10
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 150; height: 10; radius: 5
+                        color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.07)
+                        Rectangle {
+                            width: parent.width * (page.match.score || 0) / 100; height: parent.height; radius: 5
+                            color: (page.match.score || 0) >= 65 ? (Theme.dark ? "#5fd08c" : "#2f9e5a")
+                                 : (page.match.score || 0) >= 45 ? (Theme.dark ? "#f2b84b" : "#c98a12") : (Theme.dark ? "#ff7a70" : "#d6453b")
+                            Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                        }
+                    }
+                    Text { text: page.match.label || ""; font.family: Theme.uiFont; font.pixelSize: 15; font.weight: Font.Bold; color: Theme.muted }
+                }
+                }
+            }
+            // the AI's match check of this outfit
+            Item {
+                visible: page.check.score !== undefined
+                width: parent.width; height: visible ? checkCol.implicitHeight + 32 : 0
+                Glass { anchors.fill: parent; radius: 24 }
+                Rectangle {
+                    x: 16; y: 16; width: 56; height: 56; radius: 28
+                    color: (page.check.score || 0) >= 7 ? (Theme.dark ? "#5fd08c" : "#2f9e5a")
+                         : (page.check.score || 0) >= 5 ? (Theme.dark ? "#f2b84b" : "#c98a12") : (Theme.dark ? "#ff7a70" : "#d6453b")
+                    Text { anchors.centerIn: parent; text: page.check.score || ""; font.family: Theme.clockFont; font.pixelSize: 28; font.weight: Font.Bold; color: "#ffffff" }
+                }
+                Column {
+                    id: checkCol
+                    x: 86; y: 16; width: parent.width - 102
+                    spacing: 6
+                    Text { width: parent.width; elide: Text.ElideRight; text: page.check.verdict || "Match check"
+                           font.family: Theme.uiFont; font.pixelSize: 19; font.weight: Font.Black; color: Theme.ink }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; text: page.check.notes || ""
+                           font.family: Theme.uiFont; font.pixelSize: 15; color: Theme.muted; lineHeight: 1.1 }
+                    Pill {
+                        visible: (page.check.swap_id || "") !== ""
+                        text: "Swap in the " + (page.check.swap_name || "").toLowerCase()
+                        height: 44; fontSize: 15; on: true
+                        onClicked: ori.run("wardrobe.check_apply", {})
+                    }
+                }
             }
             Row {
                 spacing: 10
                 Pill { text: "Shuffle"; height: 60; fontSize: 20; on: true; onClicked: ori.run("wardrobe.shuffle", {}) }
                 Pill { text: "Save outfit"; height: 60; fontSize: 20; onClicked: ori.run("wardrobe.save", {}) }
+                Pill {
+                    text: page.wd.checking ? "Checking…" : "Check match"
+                    height: 60; fontSize: 20
+                    opacity: page.wd.checking ? 0.6 : 1
+                    onClicked: if (!page.wd.checking) ori.run("wardrobe.check", {})
+                }
             }
             Flow {
                 width: parent.width; spacing: 8
@@ -288,9 +396,10 @@ Item {
             }
             Text {
                 width: parent.width; wrapMode: Text.WordWrap
-                text: "Or say “Jarvis, what should I wear?” or “dress me for a dinner”."
+                text: "Or say “Jarvis, what should I wear?”, “dress me for a dinner”, “next look” or “does this match?”"
                 font.family: Theme.uiFont; font.pixelSize: 16; color: Theme.muted
             }
+        }
         }
 
         // ===== Closet: every piece; tap to wear it, × twice to remove =====
@@ -455,6 +564,11 @@ Item {
                 Text {
                     text: (ori.photoAddress || "aiclock.local:8790/photos").replace("/photos", "/wardrobe")
                     font.family: Theme.uiFont; font.pixelSize: 26; font.weight: Font.Bold; color: page.accent
+                }
+                Text {
+                    visible: (ori.shareIp || "") !== ""
+                    text: "(slow? use " + ori.shareIp + "/wardrobe instead)"
+                    font.family: Theme.uiFont; font.pixelSize: 16; color: Theme.muted
                 }
                 Text { text: "and type the code"; font.family: Theme.uiFont; font.pixelSize: 18; color: Theme.muted }
                 Text {

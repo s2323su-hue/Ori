@@ -46,6 +46,7 @@ music_play {"query": text, "kind": "song"|"artist"|"album"|"playlist"|"liked"} -
 music_control {"action": "pause"|"resume"|"next"|"previous"|"shuffle_on"|"shuffle_off"}
 what_song - what's playing now
 wardrobe {"vibe": text} - pick an outfit from the user's wardrobe ("what should I wear", "dress me for a date")
+wardrobe_check - whether the outfit on the wardrobe board goes together ("does this match?")
 briefing - a summary of the user's day (morning briefing, "how does my day look")
 bus_watch {"place": text or ""} - tell the user when it's time to leave for the bus
 dj {"mood": text or ""} - Jarvis DJs: plays a set and talks between songs (DJ, "be my DJ", "DJ something upbeat")
@@ -624,6 +625,8 @@ class Voice:
                 return say, False
             if name == "wardrobe.style":
                 return self.dress(args.get("vibe", "")), False
+            if name == "wardrobe.check":
+                return self.check_outfit(), False
             if name == "briefing":
                 if args.get("greeting"):
                     self.ui.command("ui.night", mode="off")      # "good morning" also ends night mode
@@ -769,6 +772,8 @@ class Voice:
             return self.briefing()
         if act == "wardrobe":
             return self.dress(str(f.get("vibe") or ""))
+        if act == "wardrobe_check":
+            return self.check_outfit()
         if act == "bus_watch":
             return self.ui.command("bus.watch", place=str(f.get("place") or "")).get("say", "Okay.")
         if act == "dj":
@@ -796,18 +801,28 @@ class Voice:
 
     # ---------- wardrobe: "what should I wear", "dress me for a date" ----------
     def dress(self, vibe=""):
-        from ..services.wardrobe import first_json, stylist_messages
+        from ..services.wardrobe import parse_looks, stylist_messages
         vibe = (vibe or "").strip() or "something good for today"
         closet = self.ui.command("wardrobe.closet")
         items = closet.get("items") or []
         if len(items) < 3:
             return "Your wardrobe needs a few more pieces first. Add them from your phone."
         self.ui.command("ui.page", page="wardrobe")
-        pick = first_json(self._complete_slow(stylist_messages(items, vibe, closet.get("weather", ""))))
-        res = self.ui.command("wardrobe.apply", ids=pick.get("ids") or [], reason=pick.get("reason") or "")
+        looks = parse_looks(self._complete_slow(stylist_messages(items, vibe, closet.get("weather", ""))))
+        res = self.ui.command("wardrobe.looks", looks=looks)
         if not res.get("ok") or not res.get("applied"):
             return self.ui.command("wardrobe.shuffle").get("say") or "Here's an idea."
-        return pick.get("reason") or res.get("say") or "Here's an idea."
+        more = " Say next look for another idea." if len(looks) > 1 else ""
+        return (looks[0].get("reason") or res.get("say") or "Here's an idea.") + more
+
+    def check_outfit(self):
+        """'Does this match?': the AI looks at the outfit on the board (with its photos)."""
+        p = self.ui.command("wardrobe.check_payload")
+        if not p.get("messages"):
+            return "Put at least two pieces on the board first."
+        self.ui.command("ui.page", page="wardrobe")
+        text = self._ask_openai(p["messages"], timeout=30) if p.get("vision") else self._complete_slow(p["messages"])
+        return self.ui.command("wardrobe.check_result", text=text or "").get("say") or "I couldn't check it just now."
 
     # ---------- speaking up by itself ----------
     def _announce(self, text, wait=30):

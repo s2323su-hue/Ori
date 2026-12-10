@@ -207,9 +207,34 @@ def stylist_messages(items, vibe, weather=""):
     ask = ("You are a friendly fashion stylist. Using ONLY items from this closet (JSON): " + json.dumps(closet)
            + f'\nThe person wants this vibe: "{vibe[:200]}"'
            + (f"\nToday's weather in Singapore: {weather}. Dress for it." if weather else "")
-           + "\nPick one outfit: at most one item per category (top, bottom, shoes, acc). Accessories are optional. "
-             'Reply with ONLY JSON like {"ids":["id1","id2"],"reason":"one or two short, friendly sentences"}.')
+           + "\nPick THREE different outfits that fit the vibe, each a different take on it (for example classic, "
+             "relaxed, bolder). Each: at most one item per category (top, bottom, shoes, acc); accessories are optional; "
+             "the colours, formality and season must go together. "
+             'Reply with ONLY JSON like {"looks":[{"name":"2-3 word title","ids":["id1","id2"],'
+             '"reason":"one short, friendly sentence on why it works"}]}.')
     return [{"role": "system", "content": "You reply with JSON only."}, {"role": "user", "content": ask}]
+
+
+def parse_looks(text):
+    """The stylist's reply as a list of {name, ids, reason} (also takes the older single-look reply)."""
+    j = first_json(text)
+    looks = j.get("looks") if isinstance(j.get("looks"), list) else ([j] if j.get("ids") else [])
+    out = []
+    for lk in looks[:4]:
+        if isinstance(lk, dict) and isinstance(lk.get("ids"), list) and lk["ids"]:
+            out.append({"name": str(lk.get("name") or "")[:40], "ids": [str(i) for i in lk["ids"]][:4],
+                        "reason": str(lk.get("reason") or "")[:300]})
+    return out
+
+
+CHECK_PROMPT = (
+    "You are an honest, friendly fashion stylist. Look at this outfit{photos} and judge whether the pieces go together: "
+    "colours, formality, season, proportions and style. The pieces:\n{pieces}\n{weather}"
+    "Other pieces in the closet you could swap in (id: name):\n{closet}\n"
+    'Reply with ONLY JSON like {{"score": 1-10, "verdict": "2-4 word headline", '
+    '"notes": "one or two short sentences: what works, and what doesn\'t", '
+    '"swap": {{"id": "a closet id that would improve it, or empty if it already works", "why": "short reason"}}}}.'
+)
 
 
 class Wardrobe:
@@ -230,6 +255,9 @@ class Wardrobe:
         self.locks = {}
         self.busy = False
         self.status = ""
+        self.looks, self.look_index = [], 0      # the stylist's three takes on a vibe
+        self.check = {}                          # the AI's match check of the outfit on the board
+        self.checking = False
         if not self.items and not d.get("seeded"):
             self.add_starter(quiet=True)
         self._seeded = True
@@ -254,8 +282,10 @@ class Wardrobe:
     def view(self):
         def item(i):
             p = PHOTOS / i["photo"] if i.get("photo") else None
+            sp = PHOTOS / i["side"] if i.get("side") else None
             return {"id": i["id"], "name": i["name"], "cat": i["cat"], "color": i.get("color", "#888888"),
                     "url": p.as_uri() if p and p.exists() else "", "cut": bool(i.get("cut")),
+                    "sideUrl": sp.as_uri() if sp and sp.exists() else "", "sideCut": bool(i.get("side_cut")),
                     "hat": bool(is_hat(i))}
         items = [item(i) for i in self.items]
         saved = []
@@ -263,10 +293,28 @@ class Wardrobe:
             pieces = [self.by_id(o.get(c)) for c in CATS]
             saved.append({"index": n, "names": " · ".join(p["name"] for p in pieces if p),
                           "pieces": [item(p) for p in pieces if p]})
+        check = self.check if self.check.get("key") == self._key() else {}
+        if check.get("swap_id") and not self.by_id(check["swap_id"]):
+            check = dict(check, swap_id="", swap_name="")
         return {"items": items, "outfit": {c: self.outfit.get(c, "") for c in CATS},
                 "why": self.why, "locks": {c: bool(self.locks.get(c)) for c in CATS},
                 "saved": saved, "busy": self.busy, "status": self.status,
-                "counts": {c: sum(1 for i in self.items if i["cat"] == c) for c in CATS}}
+                "counts": {c: sum(1 for i in self.items if i["cat"] == c) for c in CATS},
+                "match": self.match(),
+                "looks": [{"name": lk["name"]} for lk in self.looks], "lookIndex": self.look_index,
+                "check": check, "checking": self.checking}
+
+    def _key(self):
+        return "|".join(self.outfit.get(c, "") for c in CATS)
+
+    def match(self):
+        """The instant (no AI) match meter: the prototype's outfit score as 0-100 and a word."""
+        its = self._pick_items(self.outfit)
+        if len(its) < 2:
+            return {"score": 0, "label": ""}
+        sc = max(0, min(100, round(score_outfit(its) * 100)))
+        return {"score": sc, "label": "Great match" if sc >= 85 else "Good match" if sc >= 65
+                else "Could work" if sc >= 45 else "Clashing"}
 
     def emit(self):
         v = self.view()
@@ -318,6 +366,7 @@ class Wardrobe:
             self.outfit = self.curate(locked)
             self.why = self.note(self.outfit)
             self.status = ""
+            self.looks = []
             self._save()
         self.emit()
         return f"How about {self.describe()}?"
@@ -373,6 +422,7 @@ class Wardrobe:
             self.outfit, self.locks = o, {}
             self.why = str(reason or self.note(o))[:300]
             self.status = ""
+            self.looks = []
             self._save()
         self.emit()
         return True
@@ -394,9 +444,8 @@ class Wardrobe:
 
     def _style(self, vibe):
         try:
-            text = self.ai(stylist_messages(self.items, vibe, self.weather()))
-            pick = first_json(text)
-            ok = self.apply(pick.get("ids") or [], pick.get("reason") or "")
+            looks = parse_looks(self.ai(stylist_messages(self.items, vibe, self.weather())))
+            ok = self.set_looks(looks)
             self.status = "" if ok else "The stylist couldn't answer. Try again in a moment."
         except Exception as exc:
             log.warning("stylist failed: %s", exc)
@@ -404,6 +453,117 @@ class Wardrobe:
         finally:
             self.busy = False
             self.emit()
+
+    def set_looks(self, looks):
+        """The stylist's takes on a vibe: show the first; ‹ › (or "next look") flips through them."""
+        looks = [lk for lk in looks if any(self.by_id(i) for i in lk["ids"])]
+        if not looks:
+            return False
+        self.looks, self.look_index = looks, 0
+        return self._show_look()
+
+    def _show_look(self):
+        lk = self.looks[self.look_index]
+        reason = (lk["name"] + ": " if lk.get("name") else "") + (lk.get("reason") or "")
+        looks, idx = self.looks, self.look_index
+        ok = self.apply(lk["ids"], reason)
+        self.looks, self.look_index = looks, idx          # apply() keeps them
+        self.emit()
+        return ok
+
+    def look(self, dir=1):
+        if not self.looks:
+            return self.shuffle()
+        self.look_index = (self.look_index + int(dir)) % len(self.looks)
+        self._show_look()
+        lk = self.looks[self.look_index]
+        return lk.get("reason") or ""
+
+    # ---------- the AI match check ----------
+    def check_messages(self):
+        """The question for the AI, with photos of the pieces that have real photos (not the drawings)."""
+        its = self._pick_items(self.outfit)
+        if len(its) < 2:
+            return None, False
+        pieces = "\n".join(f"- {i['id']}: {i['name']} ({LABEL[i['cat']].lower()}, colour {i.get('color')}, "
+                           f"formality {i.get('f', 3)}/5, {i.get('season', 'all')} season)" for i in its)
+        worn = {i["id"] for i in its}
+        closet = "\n".join(f"{i['id']}: {i['name']}" for i in self.items if i["id"] not in worn)[:3000]
+        images = []
+        for i in its:
+            for key in ("photo", "side"):
+                p = PHOTOS / i[key] if i.get(key) else None
+                if p and p.exists() and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp") and p.stat().st_size < 3_000_000:
+                    mime = {".png": "png", ".webp": "webp"}.get(p.suffix.lower(), "jpeg")
+                    images.append({"type": "image_url", "image_url": {
+                        "url": f"data:image/{mime};base64," + base64.b64encode(p.read_bytes()).decode(), "detail": "low"}})
+        w = self.weather()
+        text = CHECK_PROMPT.format(photos=" (photos of the pieces are attached)" if images else "",
+                                   pieces=pieces, closet=closet or "(none)",
+                                   weather=f"Today's weather in Singapore: {w}.\n" if w else "")
+        content = [{"type": "text", "text": text}] + images[:8] if images else text
+        return [{"role": "system", "content": "You reply with JSON only."},
+                {"role": "user", "content": content}], bool(images)
+
+    def check_outfit(self):
+        """Touch: ask the AI whether the outfit on the board works (in the background)."""
+        if self.checking:
+            return ""
+        if self.ai is None:
+            return "The stylist isn't available."
+        msgs, vision = self.check_messages()
+        if not msgs:
+            return "Put at least two pieces on the board first."
+        self.checking = True
+        self.emit()
+
+        def run():
+            try:
+                self.set_check(self.ai(msgs, vision=vision))
+            finally:
+                self.checking = False
+                self.emit()
+        threading.Thread(target=run, name="match-check", daemon=True).start()
+        return ""
+
+    def set_check(self, text):
+        """Store the AI's verdict for the outfit on the board; returns what to say."""
+        j = first_json(text if isinstance(text, str) else "")
+        if not j:
+            self.check = {}
+            self.status = "The stylist couldn't check it. Try again in a moment."
+            self.emit()
+            return self.status
+        try:
+            score = max(1, min(10, int(round(float(j.get("score") or 5)))))
+        except (TypeError, ValueError):
+            score = 5
+        swap = j.get("swap") if isinstance(j.get("swap"), dict) else {}
+        sw = self.by_id(str(swap.get("id") or ""))
+        if sw and self.outfit.get(sw["cat"]) == sw["id"]:
+            sw = None
+        self.check = {"key": self._key(), "score": score, "verdict": str(j.get("verdict") or "")[:40],
+                      "notes": str(j.get("notes") or "")[:300], "swap_id": sw["id"] if sw else "",
+                      "swap_name": sw["name"] if sw else "", "swap_why": str(swap.get("why") or "")[:160] if sw else ""}
+        self.status = ""
+        self.emit()
+        say = f"{self.check['verdict'] or 'Score'}: {score} out of 10. {self.check['notes']}"
+        if sw:
+            say += f" Try the {sw['name'].lower()} instead."
+        return say
+
+    def check_apply(self):
+        """Use the swap the match check suggested."""
+        sw = self.by_id(self.check.get("swap_id", ""))
+        if not sw:
+            return ""
+        self.put(sw["id"])
+        return f"Swapped in the {sw['name'].lower()}."
+
+    def check_payload(self):
+        """For the voice service, which asks the AI itself."""
+        msgs, vision = self.check_messages()
+        return {"messages": msgs or [], "vision": vision, "say": ""}
 
     def closet_for_ai(self):
         """For the voice service, which asks the AI itself."""
@@ -468,11 +628,12 @@ class Wardrobe:
             self.saved = [o for o in self.saved if o]
             if self.outfit.get(it["cat"]) == id_:
                 self.outfit.pop(it["cat"])
-            if it.get("photo") and it.get("src") != "starter":
-                try:
-                    (PHOTOS / it["photo"]).unlink()
-                except OSError:
-                    pass
+            for key in ("photo", "side"):
+                if it.get(key) and not (key == "photo" and it.get("src") == "starter"):
+                    try:
+                        (PHOTOS / it[key]).unlink()
+                    except OSError:
+                        pass
             self._save()
         self.emit()
         return f"Removed the {it['name'].lower()}."
@@ -517,12 +678,14 @@ class Wardrobe:
             (PHOTOS / photo).write_bytes(data)
         else:
             id_ = "p" + format(int(time.time() * 1000), "x") + format(random.randrange(16**4), "04x")
+        side, side_cut = self._save_photo(body.get("side"), id_ + "-side")
         color = body.get("color") if re.fullmatch(r"#[0-9a-fA-F]{6}", str(body.get("color") or "")) else "#888888"
         try:
             f = max(1, min(5, int(round(float(body.get("f") or 3)))))
         except (TypeError, ValueError):
             f = 3
         item = {"id": id_, "name": name, "cat": cat, "color": color, "photo": photo, "cut": bool(body.get("cut") and photo),
+                "side": side, "side_cut": bool(body.get("side_cut") and side),
                 "f": f, "season": body.get("season") if body.get("season") in ("warm", "cool", "all") else "all",
                 "tags": [str(t)[:20] for t in (body.get("tags") or [])[:4]], "src": "phone"}
         with self._lock:
@@ -533,6 +696,38 @@ class Wardrobe:
         self.emit()
         log.info("added %s: %s", cat, name)
         return True, id_
+
+    def _save_photo(self, data_url, stem):
+        """A data URL from the phone -> a file in photos/ ("" if there's none or it's bad)."""
+        m = re.match(r"data:image/(webp|png|jpeg);base64,(.+)$", str(data_url or ""), re.S)
+        if not m:
+            return "", False
+        data = base64.b64decode(m.group(2), validate=False)
+        if len(data) > 4 * 1024 * 1024:
+            return "", False
+        name = f"{stem}.{'jpg' if m.group(1) == 'jpeg' else m.group(1)}"
+        (PHOTOS / name).write_bytes(data)
+        return name, True
+
+    def set_side(self, id_, data_url, cut=False):
+        """From the phone page: add (or replace) a piece's side-view photo."""
+        it = self.by_id(id_)
+        if not it:
+            return False, "I can't find that piece."
+        old = it.get("side")
+        name, ok = self._save_photo(data_url, f"{id_}-side-{int(time.time()) % 100000}")
+        if not ok:
+            return False, "That isn't a picture I can use."
+        with self._lock:
+            it["side"], it["side_cut"] = name, bool(cut)
+            self._save()
+        if old and old != name:
+            try:
+                (PHOTOS / old).unlink()
+            except OSError:
+                pass
+        self.emit()
+        return True, name
 
     def photo_path(self, name):
         p = PHOTOS / str(name).split("/")[-1]

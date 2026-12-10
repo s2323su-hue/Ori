@@ -529,6 +529,13 @@ def main():
     r("wardrobe.apply", lambda ids=None, reason="": {"ok": True, "applied": wardrobe.apply(ids or [], reason),
                                                      "say": f"How about {wardrobe.describe()}?"})
     r("wardrobe.closet", wardrobe.closet_for_ai)
+    r("wardrobe.looks", lambda looks=None: {"ok": True, "applied": wardrobe.set_looks(looks or []),
+                                            "say": f"How about {wardrobe.describe()}?"})
+    r("wardrobe.look", lambda dir=1: wardrobe.look(int(dir)))
+    r("wardrobe.check", wardrobe.check_outfit)
+    r("wardrobe.check_payload", wardrobe.check_payload)
+    r("wardrobe.check_result", lambda text="": wardrobe.set_check(text))
+    r("wardrobe.check_apply", wardrobe.check_apply)
     r("wardrobe.save", wardrobe.save_look)
     r("wardrobe.wear", lambda index: wardrobe.wear(index))
     r("wardrobe.unsave", lambda index: wardrobe.unsave(index))

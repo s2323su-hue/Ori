@@ -103,7 +103,15 @@ let INFO={ai:false},CL=[],online=null,needCode=!CODE,draft=null,batch=null,batch
 async function refresh(){try{INFO=await api("/wardrobe/info");const j=await api("/wardrobe/list");CL=j.items||[];online=true;needCode=false;try{localStorage.setItem("oriCode",CODE)}catch(e){}}catch(e){if(e.message!=="code")online=false}render()}
 const cam=el("input",{type:"file",accept:"image/*",capture:"environment",style:"display:none",on:{change:e=>{handle(e.target.files);e.target.value=""}}});
 const many=el("input",{type:"file",accept:"image/*",multiple:true,style:"display:none",on:{change:e=>{handle(e.target.files);e.target.value=""}}});
-document.body.append(cam,many);
+// side-view photos: for the piece being added (draft) or one already in the closet
+let sideFor=null;
+const sideIn=el("input",{type:"file",accept:"image/*",style:"display:none",on:{change:async e=>{const f=e.target.files[0];e.target.value="";if(f)await addSide(f)}}});
+document.body.append(cam,many,sideIn);
+async function addSide(file){
+ try{const p=await prepPhoto(file);
+  if(sideFor==="draft"&&draft){draft.side=p.photo;draft.sideCut=p.cut;draft.sideSrc=p.src;render();return}
+  if(sideFor){flash="Adding the side view…";render();await api("/wardrobe/side",{id:sideFor,photo:p.photo,cut:p.cut});flash="Side view added.";await refresh()}}
+ catch(e){if(e.message!=="code"){flash="Couldn’t use that photo.";render()}}}
 async function handle(fl){const files=[...fl].filter(f=>/^image\//.test(f.type)||/\.(heic|jpe?g|png|webp)$/i.test(f.name));if(!files.length)return;flash="";
  if(files.length===1)await single(files[0]);else await runBatch(files)}
 async function single(file){draft={stat:"Preparing photo…",name:"",cat:"top",color:"#8aa0b8",photo:null,cut:false,src:null,k:.5,meta:null};batch=null;render();
@@ -131,10 +139,15 @@ function draftCard(){const d=draft,name=el("input",{type:"text",placeholder:"Ite
  cat=el("select",{on:{change:e=>{d.cat=e.target.value}}},Object.keys(LABEL).map(c=>el("option",{value:c,textContent:LABEL[c],selected:c===d.cat}))),
  col=el("input",{type:"color",id:"colorin",value:d.color,title:"Main colour",on:{input:e=>{d.color=e.target.value}}});
  const add=el("button",{className:"pri",textContent:"Add to my wardrobe",disabled:!d.photo||busy,on:{click:async()=>{if(!d.name.trim()){name.focus();return}busy=true;render();
-  try{await api("/wardrobe/item",Object.assign({name:d.name,cat:d.cat,color:d.color,photo:d.photo,cut:d.cut},d.meta||{}));flash="Added “"+d.name.trim()+"”. It's on the clock now.";draft=null}catch(e){if(e.message!=="code")d.stat="Couldn’t reach Ori. Try again."}
+  try{await api("/wardrobe/item",Object.assign({name:d.name,cat:d.cat,color:d.color,photo:d.photo,cut:d.cut,side:d.side||"",side_cut:!!d.sideCut},d.meta||{}));flash="Added “"+d.name.trim()+"”. It's on the clock now.";draft=null}catch(e){if(e.message!=="code")d.stat="Couldn’t reach Ori. Try again."}
   busy=false;await refresh()}}});
  return el("div",{className:"card"},el("div",{className:"row"},d.photo?el("div",{className:"prev chk",id:"cutprev",style:"aspect-ratio:3/4;background-image:url("+d.photo+");background-position:center;background-size:contain;background-repeat:no-repeat"}):el("div",{className:"meta",textContent:"…"})),
-  d.src?cutCtl():"",el("p",{className:"meta",textContent:d.stat}),el("div",{className:"row m"},name,cat,col),el("div",{className:"row m"},add,el("button",{textContent:"Cancel",on:{click:()=>{draft=null;render()}}})))}
+  d.src?cutCtl():"",
+  el("div",{className:"row m"},d.side?el("div",{className:"prev chk",style:"height:110px;aspect-ratio:3/4;background-image:url("+d.side+");background-position:center;background-size:contain;background-repeat:no-repeat"}):"",
+   el("button",{type:"button",textContent:d.side?"Change side view":"+ Side view (optional)",on:{click:()=>{sideFor="draft";sideIn.click()}}}),
+   d.side?el("button",{type:"button",textContent:"Remove",on:{click:()=>{d.side=null;render()}}}):"",
+   el("span",{className:"meta",textContent:d.side?(d.sideCut?"Side view, background removed":"Side view, background kept"):"Shown when you switch Ori's board to Side."})),
+  el("p",{className:"meta",textContent:d.stat}),el("div",{className:"row m"},name,cat,col),el("div",{className:"row m"},add,el("button",{textContent:"Cancel",on:{click:()=>{draft=null;render()}}})))}
 function batchCard(){const b=batch,okN=b.rows.filter(r=>r.ok).length;
  return el("div",{className:"card"},el("h2",{style:"margin-top:0",textContent:b.done?"Added "+okN+" of "+b.rows.length:"Adding "+b.rows.length+" photos…"}),
   el("div",{className:"lst"},b.rows.map(r=>el("div",{className:"li"},el("div",{className:"th chk",style:r.photo?"background-image:url("+r.photo+")":""}),el("div",{},el("div",{textContent:r.name}),el("div",{className:"meta "+(r.ok?"ok":r.ok===false?"err":""),textContent:r.st}))))),
@@ -143,7 +156,8 @@ function closet(){const v=[];Object.keys(LABEL).forEach(c=>{const its=CL.filter(
  v.push(el("h2",{textContent:LABEL[c]+" ("+its.length+")"}),el("div",{className:"grid"},its.map(i=>{let sure=false,tm=0;
   const x=el("button",{className:"x",type:"button",textContent:"×",title:"Remove",on:{click:async()=>{if(!sure){sure=true;x.className="x sure";x.textContent="Remove?";tm=setTimeout(()=>{sure=false;x.className="x";x.textContent="×"},3000);return}
    clearTimeout(tm);try{await api("/wardrobe/delete",{id:i.id});await refresh()}catch(e){}}}});
-  return el("div",{className:"it"},el("div",{className:"th chk",style:i.photo?"background-image:url("+i.photo+")":"background:"+(i.color||"#ccc")},i.photo?"":ICON[c]),el("div",{className:"nm",textContent:i.name}),x)})))});return v}
+  const sb=el("button",{type:"button",textContent:i.side?"Side ✓":"+ Side",style:"margin:0 8px 8px;padding:6px 10px;font-size:13px",on:{click:()=>{sideFor=i.id;sideIn.click()}}});
+  return el("div",{className:"it"},el("div",{className:"th chk",style:i.photo?"background-image:url("+i.photo+")":"background:"+(i.color||"#ccc")},i.photo?"":ICON[c]),el("div",{className:"nm",textContent:i.name}),sb,x)})))});return v}
 function render(){const app=document.getElementById("app");app.textContent="";
  app.append(el("h1",{textContent:"Your wardrobe"}),el("p",{className:"sub",textContent:"Pieces you add here show up on Ori's Wardrobe page straight away."}));
  if(needCode){const inp=el("input",{type:"text",className:"code",inputMode:"numeric",maxLength:4,placeholder:"0000",autocomplete:"off",value:CODE,
@@ -152,7 +166,7 @@ function render(){const app=document.getElementById("app");app.textContent="";
  app.append(el("div",{className:"row",style:"margin-bottom:14px"},el("span",{className:"pill"+(online?" on":"")},el("span",{className:"dot"}),online===null?"Connecting…":online?"Connected · "+CL.length+" pieces":"Can’t reach Ori"),
   INFO.ai?el("span",{className:"pill on"},el("span",{className:"dot"}),"AI scan on"):el("span",{className:"pill"},el("span",{className:"dot"}),"AI scan off")));
  if(flash)app.append(el("p",{className:"ok",textContent:flash}));
- if(!draft&&!batch){app.append(el("div",{className:"card"},el("p",{className:"meta",style:"margin:0 0 12px",textContent:"Lay each piece flat, from above, in good light, on a surface that contrasts with it (dark for white clothes). The background is cut out for you."}),
+ if(!draft&&!batch){app.append(el("div",{className:"card"},el("p",{className:"meta",style:"margin:0 0 12px",textContent:"Lay each piece flat, from above, in good light, on a surface that contrasts with it (dark for white clothes). The background is cut out for you. You can add a side-view photo too, now or later (+ Side under each piece)."}),
   el("div",{className:"row"},el("button",{className:"pri",disabled:busy,textContent:"Take photo",on:{click:()=>cam.click()}}),el("button",{disabled:busy,textContent:"Choose photo(s)",on:{click:()=>many.click()}})),
   INFO.ai?"":el("div",{className:"row m"},el("span",{className:"meta",textContent:"With several photos at once, file them as:"}),el("select",{on:{change:e=>{batchCat=e.target.value}}},Object.keys(LABEL).map(c=>el("option",{value:c,textContent:LABEL[c],selected:c===batchCat}))))))}
  if(draft)app.append(draftCard());if(batch)app.append(batchCard());
