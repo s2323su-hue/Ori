@@ -247,7 +247,8 @@ Item {
                         }
                         Text {
                             width: parent.width; wrapMode: Text.WordWrap
-                            text: "On the same Wi-Fi, open  " + ori.photoAddress + "  and type the code"
+                            text: "On the same Wi-Fi, type  http://" + ((ori.shareIp || "") !== "" ? ori.shareIp + "/photos" : ori.photoAddress)
+                                  + "  into your phone's browser and enter the code"
                             font.family: Theme.uiFont; font.pixelSize: 15; color: Theme.muted
                         }
                         Text {

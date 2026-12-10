@@ -81,6 +81,18 @@ class ShareServer:
         class Handler(BaseHTTPRequestHandler):
             server_version = "Ori"
 
+            def handle(self):
+                # Phone browsers try https:// first when the address is typed without http://.
+                # This server is plain http: close those at once, so the browser falls back
+                # to http straight away instead of waiting for a timeout.
+                try:
+                    first = self.connection.recv(1, socket.MSG_PEEK)
+                except OSError:
+                    return
+                if not first or first == b"\x16":
+                    return
+                super().handle()
+
             def _json(self, code, data):
                 body = json.dumps(data).encode()
                 self.send_response(code)

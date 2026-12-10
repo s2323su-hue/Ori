@@ -614,16 +614,18 @@ Item {
                 Text { text: "Add clothes from your phone"; font.family: Theme.uiFont; font.pixelSize: 26; font.weight: Font.Black; color: Theme.ink }
                 Text {
                     width: parent.width; wrapMode: Text.WordWrap
-                    text: "On the same Wi-Fi, open"
+                    text: "On the same Wi-Fi, type this into your phone's browser (with the http://)"
                     font.family: Theme.uiFont; font.pixelSize: 18; color: Theme.muted
                 }
+                // The IP address first: phones (Android especially) are slow or fail with .local names.
                 Text {
-                    text: (ori.photoAddress || "aiclock.local:8790/photos").replace("/photos", "/wardrobe")
+                    text: "http://" + ((ori.shareIp || "") !== "" ? ori.shareIp + "/wardrobe"
+                                     : (ori.photoAddress || "aiclock.local:8790/photos").replace("/photos", "/wardrobe"))
                     font.family: Theme.uiFont; font.pixelSize: 26; font.weight: Font.Bold; color: page.accent
                 }
                 Text {
                     visible: (ori.shareIp || "") !== ""
-                    text: "(slow? use " + ori.shareIp + "/wardrobe instead)"
+                    text: "or http://" + (ori.photoAddress || "aiclock.local:8790/photos").replace("/photos", "/wardrobe")
                     font.family: Theme.uiFont; font.pixelSize: 16; color: Theme.muted
                 }
                 Text { text: "and type the code"; font.family: Theme.uiFont; font.pixelSize: 18; color: Theme.muted }
