@@ -85,10 +85,10 @@ function dominant(cv){const d=cv.getContext("2d").getImageData(0,0,cv.width,cv.h
  if(!n)return null;let best=null;for(const e of bins.values())if(!best||e[0]>best[0])best=e;
  const hx=v=>Math.round(v).toString(16).padStart(2,"0");return"#"+hx(best[1]/best[0])+hx(best[2]/best[0])+hx(best[3]/best[0])}
 // The photo with everything outside mask (1 = keep) made transparent, edges softened, cropped.
-function compose(cv,mask){const w=cv.width,h=cv.height,src=cv.getContext("2d").getImageData(0,0,w,h).data,d=new Uint8ClampedArray(src);
+function compose(cv,mask,soft){const w=cv.width,h=cv.height,src=cv.getContext("2d").getImageData(0,0,w,h).data,d=new Uint8ClampedArray(src);
  const off=(p,x,y)=>(x>0&&!mask[p-1])||(x<w-1&&!mask[p+1])||(y>0&&!mask[p-w])||(y<h-1&&!mask[p+w]);
  let x0=w,y0=h,x1=0,y1=0;
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(!mask[p]){d[p*4+3]=0;continue}if(off(p,x,y))d[p*4+3]=170;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(!mask[p]){d[p*4+3]=0;continue}if(off(p,x,y))d[p*4+3]=soft?Math.max(120,soft[p]):170;
   if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
  if(x1<=x0||y1<=y0)return null;
  const tmp=document.createElement("canvas");tmp.width=w;tmp.height=h;tmp.getContext("2d").putImageData(new ImageData(d,w,h),0,0);
@@ -98,11 +98,25 @@ function toPhoto(fin,cut){if(!cut)return fin.toDataURL("image/jpeg",.8);let p=fi
 function renderCut(cv,k){const c=k<0?{ok:false}:cutout(cv,k),fin=c.ok?compose(cv,c.mask):null;
  if(!fin)return{photo:toPhoto(cv,false),cut:false,color:dominant(cv),mask:null};
  return{photo:toPhoto(fin,true),cut:true,color:dominant(fin),mask:c.mask}}
-function fromMask(cv,mask){const fin=compose(cv,mask);if(!fin)return{photo:toPhoto(cv,false),cut:false,color:dominant(cv)};return{photo:toPhoto(fin,true),cut:true,color:dominant(fin)}}
+function fromMask(cv,mask,soft){const fin=compose(cv,mask,soft);if(!fin)return{photo:toPhoto(cv,false),cut:false,color:dominant(cv)};return{photo:toPhoto(fin,true),cut:true,color:dominant(fin)}}
+/* ---- AI cutout on the Pi (if it's set up): the photo goes to Ori, a soft mask comes back ---- */
+async function aiMask(cv){if(!INFO.cutout)return null;
+ const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",.92));
+ const r=await fetch("/wardrobe/cutout",{method:"POST",headers:{"X-Ori-Code":CODE,"Content-Type":"image/jpeg"},body:blob});
+ if(!r.ok)return null;
+ const url=URL.createObjectURL(await r.blob()),im=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});URL.revokeObjectURL(url);
+ const c=document.createElement("canvas");c.width=cv.width;c.height=cv.height;const x=c.getContext("2d");x.drawImage(im,0,0,c.width,c.height);
+ const d=x.getImageData(0,0,c.width,c.height).data,n=c.width*c.height,soft=new Uint8Array(n);for(let p=0;p<n;p++)soft[p]=d[p*4];return soft}
+// The AI's soft mask -> keep/cut, by the slider: Keep more (left) keeps fainter parts.
+function maskFromSoft(soft,k){const t=Math.round(25+k*190),m=new Uint8Array(soft.length);let c=0;for(let p=0;p<soft.length;p++)if(soft[p]>=t){m[p]=1;c++}return c>soft.length*.01?m:null}
+function fromSoft(cv,soft,k){const mask=maskFromSoft(soft,k);if(!mask)return Object.assign(renderCut(cv,k),{ai:false});
+ return Object.assign(fromMask(cv,mask,soft),{mask,ai:true})}
 // Ori's screen is bigger than the prototype's, so photos are kept at up to 480 px (was 300).
 async function prepPhoto(file){const im=await loadImg(file),s=Math.min(1,480/Math.max(im.width,im.height)),cv=document.createElement("canvas");
  cv.width=Math.max(1,Math.round(im.width*s));cv.height=Math.max(1,Math.round(im.height*s));cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
- const jpeg=await new Promise(r=>cv.toBlob(r,"image/jpeg",.8));return Object.assign(renderCut(cv,.4),{jpeg,src:cv})}
+ const jpeg=await new Promise(r=>cv.toBlob(r,"image/jpeg",.8));let soft=null;try{soft=await aiMask(cv)}catch(e){soft=null}
+ if(soft)return Object.assign(fromSoft(cv,soft,.4),{jpeg,src:cv,soft});
+ return Object.assign(renderCut(cv,.4),{jpeg,src:cv,soft:null,ai:false})}
 /* ---- touch-up brush: paint back what the cutout removed, or erase leftover background ---- */
 function touchUp(src,startMask,done){
  const w=src.width,h=src.height,n=w*h,base=src.getContext("2d").getImageData(0,0,w,h).data;
@@ -153,14 +167,15 @@ const sideIn=el("input",{type:"file",accept:"image/*",style:"display:none",on:{c
 document.body.append(cam,many,sideIn);
 async function addSide(file){
  try{const p=await prepPhoto(file);
-  if(sideFor==="draft"&&draft){draft.side=p.photo;draft.sideCut=p.cut;draft.sideSrc=p.src;draft.sideMask=p.mask;render();return}
+  if(sideFor==="draft"&&draft){draft.side=p.photo;draft.sideCut=p.cut;draft.sideSrc=p.src;draft.sideMask=p.mask;draft.sideSoft=p.soft;render();return}
   if(sideFor){flash="Adding the side view…";render();await api("/wardrobe/side",{id:sideFor,photo:p.photo,cut:p.cut});flash="Side view added.";await refresh()}}
  catch(e){if(e.message!=="code"){flash="Couldn’t use that photo.";render()}}}
 async function handle(fl){const files=[...fl].filter(f=>/^image\//.test(f.type)||/\.(heic|jpe?g|png|webp)$/i.test(f.name));if(!files.length)return;flash="";
  if(files.length===1)await single(files[0]);else await runBatch(files)}
-async function single(file){draft={stat:"Preparing photo…",name:"",cat:"top",color:"#8aa0b8",photo:null,cut:false,src:null,k:.4,mask:null,meta:null};batch=null;render();
- try{const p=await prepPhoto(file);Object.assign(draft,{photo:p.photo,cut:p.cut,src:p.src,mask:p.mask,color:p.color||draft.color});
-  draft.stat=(p.cut?"Background removed. ":"Couldn’t find the edges, so the background is kept. Try the slider, or a contrasting surface. ")+(INFO.ai?"Asking Ori what it is…":"");render();
+async function single(file){draft={stat:"",name:"",cat:"top",color:"#8aa0b8",photo:null,cut:false,src:null,k:.4,mask:null,meta:null};batch=null;render();
+ try{draft.stat=INFO.cutout?"Cutting it out with Ori’s AI…":"Preparing photo…";render();
+  const p=await prepPhoto(file);Object.assign(draft,{photo:p.photo,cut:p.cut,src:p.src,mask:p.mask,soft:p.soft,ai:p.ai,color:p.color||draft.color});
+  draft.stat=(p.cut?(p.ai?"Cut out by Ori’s AI. ":"Background removed. "):"Couldn’t find the edges, so the background is kept. Try Touch up, or a contrasting surface. ")+(INFO.ai?"Asking Ori what it is…":"");render();
   const sc=await scanPhoto(p.jpeg);
   if(sc){if(sc.name)draft.name=sc.name;if(sc.cat)draft.cat=sc.cat;if(sc.size)draft.scale=sc.size;draft.meta={f:sc.f,season:sc.season,tags:sc.tags};draft.stat="Scanned. Check the details, then tap Add."}
   else draft.stat=(p.cut?"Background removed. ":"Couldn’t find the edges, so the background is kept. ")+"Fill in the name and type, then tap Add."}
@@ -175,12 +190,12 @@ async function runBatch(files){draft=null;busy=true;batch={rows:files.map(f=>({n
   catch(e){row.ok=false;row.st=e.message==="code"?"Enter the code, then add again":"Couldn’t add"}
   render()}
  batch.done=true;busy=false;await refresh()}
-function cutCtl(){const st=el("span",{className:"meta",textContent:draft.cut?"Background removed":"Original photo"});
- const apply=k=>{draft.k=k;Object.assign(draft,renderCut(draft.src,k));const im=document.getElementById("cutprev");if(im)im.style.backgroundImage="url("+draft.photo+")";const c=document.getElementById("colorin");if(c)c.value=draft.color;st.textContent=draft.cut?"Background removed":k<0?"Original photo":"Couldn’t find the edges at this setting"};
+function cutCtl(){const st=el("span",{className:"meta",textContent:draft.cut?(draft.ai?"Cut out by AI":"Background removed"):"Original photo"});
+ const apply=k=>{draft.k=k;Object.assign(draft,draft.soft&&k>=0?fromSoft(draft.src,draft.soft,k):renderCut(draft.src,k));const im=document.getElementById("cutprev");if(im)im.style.backgroundImage="url("+draft.photo+")";const c=document.getElementById("colorin");if(c)c.value=draft.color;st.textContent=draft.cut?(draft.ai?"Cut out by AI":"Background removed"):k<0?"Original photo":"Couldn’t find the edges at this setting"};
  let tm=0;const sl=el("input",{type:"range",min:0,max:100,value:Math.round((draft.k<0?.4:draft.k)*100),on:{input:e=>{clearTimeout(tm);const v=Number(e.target.value)/100;tm=setTimeout(()=>apply(v),50)}}});
  return el("div",{},
   el("div",{className:"row m"},el("span",{className:"meta",textContent:"Keep more"}),sl,el("span",{className:"meta",textContent:"Cut more"})),
-  el("div",{className:"row m"},el("button",{type:"button",className:"pri",textContent:"Touch up",on:{click:()=>touchUp(draft.src,draft.mask,r=>{draft.mask=r.mask;Object.assign(draft,fromMask(draft.src,r.mask));draft.stat="Touched up. Check the details, then tap Add.";render()})}}),
+  el("div",{className:"row m"},el("button",{type:"button",className:"pri",textContent:"Touch up",on:{click:()=>touchUp(draft.src,draft.mask,r=>{draft.mask=r.mask;Object.assign(draft,fromMask(draft.src,r.mask,draft.soft));draft.stat="Touched up. Check the details, then tap Add.";render()})}}),
    el("button",{type:"button",textContent:"Original",on:{click:()=>apply(-1)}}),el("button",{type:"button",textContent:"Auto",on:{click:()=>{sl.value=40;apply(.4)}}}),st))}
 // How big the piece is on Ori's board, next to a typical piece of its type (jeans, a tee, sneakers).
 function sizeCtl(d){const v=Math.round((d.scale||1)*100),out=el("span",{className:"meta",style:"min-width:48px;text-align:right",textContent:v+"%"});
@@ -197,7 +212,7 @@ function draftCard(){const d=draft,name=el("input",{type:"text",placeholder:"Ite
   d.src?cutCtl():"",
   el("div",{className:"row m"},d.side?el("div",{className:"prev chk",style:"height:110px;aspect-ratio:3/4;background-image:url("+d.side+");background-position:center;background-size:contain;background-repeat:no-repeat"}):"",
    el("button",{type:"button",textContent:d.side?"Change side view":"+ Side view (optional)",on:{click:()=>{sideFor="draft";sideIn.click()}}}),
-   d.side?el("button",{type:"button",textContent:"Touch up",on:{click:()=>touchUp(d.sideSrc,d.sideMask,r=>{d.sideMask=r.mask;const f=fromMask(d.sideSrc,r.mask);d.side=f.photo;d.sideCut=f.cut;render()})}}):"",
+   d.side?el("button",{type:"button",textContent:"Touch up",on:{click:()=>touchUp(d.sideSrc,d.sideMask,r=>{d.sideMask=r.mask;const f=fromMask(d.sideSrc,r.mask,d.sideSoft);d.side=f.photo;d.sideCut=f.cut;render()})}}):"",
    d.side?el("button",{type:"button",textContent:"Remove",on:{click:()=>{d.side=null;render()}}}):"",
    el("span",{className:"meta",textContent:d.side?(d.sideCut?"Side view, background removed":"Side view, background kept"):"Shown when you switch Ori's board to Side."})),
   sizeCtl(d),
@@ -218,7 +233,8 @@ function render(){const app=document.getElementById("app");app.textContent="";
    on:{input:e=>{CODE=e.target.value.replace(/\D/g,"");if(CODE.length===4)refresh()}}});
   app.append(el("div",{className:"card"},el("div",{className:"meta",textContent:"CODE ON THE CLOCK"}),inp,el("div",{className:"meta",style:"margin-top:8px",textContent:"Open Wardrobe on Ori and tap Add clothes (or long-press the clock › Background) to see it."})));return}
  app.append(el("div",{className:"row",style:"margin-bottom:14px"},el("span",{className:"pill"+(online?" on":"")},el("span",{className:"dot"}),online===null?"Connecting…":online?"Connected · "+CL.length+" pieces":"Can’t reach Ori"),
-  INFO.ai?el("span",{className:"pill on"},el("span",{className:"dot"}),"AI scan on"):el("span",{className:"pill"},el("span",{className:"dot"}),"AI scan off")));
+  INFO.ai?el("span",{className:"pill on"},el("span",{className:"dot"}),"AI scan on"):el("span",{className:"pill"},el("span",{className:"dot"}),"AI scan off"),
+  INFO.cutout?el("span",{className:"pill on"},el("span",{className:"dot"}),"AI cutout on"):el("span",{className:"pill",title:"Run ori/tools/setup_cutout.sh on the Pi"},el("span",{className:"dot"}),"AI cutout off")));
  if(flash)app.append(el("p",{className:"ok",textContent:flash}));
  if(!draft&&!batch){app.append(el("div",{className:"card"},el("p",{className:"meta",style:"margin:0 0 12px",textContent:"Lay each piece flat, from above, in good light, on a surface that contrasts with it (dark for white clothes). The background is cut out for you. You can add a side-view photo too, now or later (+ Side under each piece)."}),
   el("div",{className:"row"},el("button",{className:"pri",disabled:busy,textContent:"Take photo",on:{click:()=>cam.click()}}),el("button",{disabled:busy,textContent:"Choose photo(s)",on:{click:()=>many.click()}})),

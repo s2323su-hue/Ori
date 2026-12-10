@@ -261,11 +261,64 @@ def _clamp_scale(v, default=1.0):
         return default
 
 
+class AICutout:
+    """Background removal with a trained model (rembg) on the Pi, for the phone page.
+    Set up once with ori/tools/setup_cutout.sh; without it the phone page uses its own
+    colour-based cutout. The model loads once (in the background) and stays ready."""
+
+    def __init__(self, cfg=None):
+        import importlib.util
+        cfg = cfg or {}
+        self.model = str(cfg.get("cutout_model", "isnet-general-use"))
+        self.enabled = str(cfg.get("cutout", "auto")) != "colour"
+        self.available = self.enabled and importlib.util.find_spec("rembg") is not None
+        self._session = None
+        self._lock = threading.Lock()
+        self._warming = False
+
+    def warm(self):
+        """Load the model in the background (called when the phone page opens)."""
+        if not self.available or self._session is not None or self._warming:
+            return
+        self._warming = True
+
+        def run():
+            try:
+                with self._lock:
+                    self._load()
+            except Exception as exc:
+                log.warning("AI cutout unavailable: %s", exc)
+                self.available = False
+            finally:
+                self._warming = False
+        threading.Thread(target=run, name="cutout-load", daemon=True).start()
+
+    def _load(self):
+        if self._session is None:
+            from rembg import new_session
+            t = time.time()
+            self._session = new_session(self.model)
+            log.info("AI cutout ready (%s, %.1f s)", self.model, time.time() - t)
+
+    def mask(self, image_bytes):
+        """A photo (JPEG/PNG bytes) -> its mask as a greyscale PNG (white = the piece), or None."""
+        if not self.available:
+            return None
+        from rembg import remove
+        with self._lock:
+            self._load()
+            t = time.time()
+            out = remove(image_bytes, session=self._session, only_mask=True, post_process_mask=True)
+            log.info("AI cutout: %.1f s", time.time() - t)
+        return out if isinstance(out, (bytes, bytearray)) else None
+
+
 class Wardrobe:
-    def __init__(self, bridge, ai=None, weather=None):
+    def __init__(self, bridge, ai=None, weather=None, cutter=None):
         """ai(messages, vision=False) -> text or None (blocking; called off the UI thread).
         weather() -> a short description of today's weather, or ""."""
         self.bridge, self.ai, self.weather = bridge, ai, weather or (lambda: "")
+        self.cutter = cutter
         PHOTOS.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         try:

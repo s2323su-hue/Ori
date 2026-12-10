@@ -80,6 +80,9 @@ DEFAULTS = {
         "poll_seconds": 60,
     },
     # Singapore buses (LTA DataMall). Add places as [[buses.places]] name/stop/walk/icon.
+    # Wardrobe: "auto" uses the AI cutout on the Pi when it's set up (ori/tools/setup_cutout.sh),
+    # "colour" always uses the phone's own colour-based cutout.
+    "wardrobe": {"cutout": "auto", "cutout_model": "isnet-general-use"},
     "buses": {"enabled": True, "env_file": KEYS_DIR / "lta.env", "key": "", "places": [],
               "nudge_lead": 1,       # leave-now nudge when you must leave within this many minutes
               "nudge_voice": True},  # false = only the banner on screen

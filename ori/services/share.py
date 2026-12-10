@@ -130,7 +130,11 @@ class ShareServer:
                 elif path == "/wardrobe/info" and share.wardrobe is not None:
                     if not self._code_ok():
                         return self._json(403, {"error": "That code isn't right."})
-                    self._json(200, {"ai": share.wardrobe.ai is not None, "count": len(share.wardrobe.items)})
+                    cut = share.wardrobe.cutter
+                    if cut is not None:
+                        cut.warm()            # get the model ready while you pick a photo
+                    self._json(200, {"ai": share.wardrobe.ai is not None, "count": len(share.wardrobe.items),
+                                     "cutout": bool(cut is not None and cut.available)})
                 elif path == "/wardrobe/list" and share.wardrobe is not None:
                     if not self._code_ok():
                         return self._json(403, {"error": "That code isn't right."})
@@ -210,6 +214,21 @@ class ShareServer:
                 body = self.rfile.read(length) if length else b""
                 if not self._code_ok():
                     return self._json(403, {"error": "That code isn't right."})
+                if action == "cutout":            # the photo itself is the body; the answer is a mask PNG
+                    cut = share.wardrobe.cutter
+                    try:
+                        png = cut.mask(body) if cut is not None else None
+                    except Exception as exc:
+                        log.warning("AI cutout failed: %s", exc)
+                        png = None
+                    if not png:
+                        return self._json(503, {"error": "AI cutout isn't available."})
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/png")
+                    self.send_header("Content-Length", str(len(png)))
+                    self.end_headers()
+                    self.wfile.write(png)
+                    return
                 try:
                     data = json.loads(body or b"{}")
                 except ValueError:

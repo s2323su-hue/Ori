@@ -127,7 +127,7 @@ def main():
     from .services.photos import Photos
     photos = Photos(cfg["share"], bridge)
     # ---------- wardrobe: the AI goes through the voice service (one AI path for Ori) ----------
-    from .services.wardrobe import Wardrobe
+    from .services.wardrobe import AICutout, Wardrobe
     ai_link = IPCClient(config.RUNTIME_DIR / "ori-voice.sock", timeout=45)
 
     def wardrobe_ai(messages, vision=False):
@@ -140,7 +140,7 @@ def main():
             return ""
         return (f"{w.get('label', '')}, {w['temp']}°C (high {w.get('high', w['temp'])}°C), "
                 f"{w.get('rain', 0)}% chance of rain").strip(", ")
-    wardrobe = Wardrobe(bridge, ai=wardrobe_ai, weather=weather_text)
+    wardrobe = Wardrobe(bridge, ai=wardrobe_ai, weather=weather_text, cutter=AICutout(cfg.get("wardrobe", {})))
     share = ShareServer(cfg["share"], bridge, photos, wardrobe)   # noqa: F841 (keeps the server alive)
     photo_timer = QTimer()
     photo_timer.setInterval(max(1, int(cfg["display"].get("photo_minutes", 10))) * 60000)
