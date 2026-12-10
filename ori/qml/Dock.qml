@@ -5,9 +5,10 @@ import "."
 Item {
     id: dock
     property var pages: []
-    readonly property var labels: ({ clock: "Clock", music: "Music", lyrics: "Lyrics", rooms: "Rooms", watch: "Watch", calendar: "Calendar", tasks: "Tasks", buses: "Buses", alarms: "Alarms", focus: "Focus" })
+    readonly property var labels: ({ clock: "Clock", music: "Music", lyrics: "Lyrics", rooms: "Rooms", watch: "Watch", calendar: "Calendar", tasks: "Tasks", buses: "Buses", alarms: "Alarms", focus: "Focus", wardrobe: "Wardrobe" })
     signal picked(string name)
     signal appsTapped()
+    readonly property bool tight: pages.length > 10       // keeps the dock inside the screen
     width: row.width + 16 + appsBtn.width + 6
     height: 68
 
@@ -53,14 +54,14 @@ Item {
             model: dock.pages
             delegate: Item {
                 required property string modelData
-                width: label.implicitWidth + 42
+                width: label.implicitWidth + (dock.tight ? 26 : 42)
                 height: 52
                 Text {
                     id: label
                     anchors.centerIn: parent
                     text: dock.labels[modelData] || modelData
                     font.family: Theme.uiFont
-                    font.pixelSize: 21
+                    font.pixelSize: dock.tight ? 19 : 21
                     font.weight: ori.page === modelData ? Font.Bold : Font.Medium
                     color: ori.page === modelData ? Theme.ink : Theme.muted
                 }

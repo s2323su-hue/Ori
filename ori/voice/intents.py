@@ -96,6 +96,28 @@ def rule(pattern):
 
 
 # ---------- music ----------
+# ---------- wardrobe ----------
+@rule(r"\bwhat (should|can|do) i wear\b(?:\s+(?:to|for|on)\s+(?:a |an |the |my )?(.+?))?(?: today| tomorrow| tonight)?\??$")
+def _(m, t): return "wardrobe.style", {"vibe": (m.group(2) or "").strip() or ("today" if "tonight" not in t else "tonight")}
+
+@rule(r"\b(?:dress me|style me|pick (?:me )?an outfit|choose (?:me )?an outfit|outfit idea|an outfit|what to wear)\s+(?:for|to)\s+(?:a |an |the |my )?(.+)$")
+def _(m, t): return "wardrobe.style", {"vibe": m.group(1).strip()}
+
+@rule(r"^(?:dress me|style me|pick (?:me )?an outfit|choose my outfit|what'?s my outfit)$")
+def _(m, t): return "wardrobe.style", {"vibe": "today"}
+
+@rule(r"\b(?:show|open)(?: me)?(?: my| the)? (?:wardrobe|closet|clothes|outfits?)\b|^wardrobe$")
+def _(m, t): return "ui.page", {"page": "wardrobe"}
+
+@rule(r"\b(?:shuffle|change)(?: my| the)? outfit\b|\b(?:new|another|different) outfit\b")
+def _(m, t): return "wardrobe.shuffle", {}
+
+@rule(r"\bsave (?:this |the |my )?(?:outfit|look)\b")
+def _(m, t): return "wardrobe.save", {}
+
+@rule(r"\bhow (?:do|can) i add (?:clothes|clothing|outfits|pieces|stuff to my wardrobe)|\badd (?:clothes|clothing) to (?:my |the )?wardrobe")
+def _(m, t): return "wardrobe.help", {}
+
 # ---------- background photos ----------
 @rule(r"\b(add|upload|send|put)( some| my| more| new)? (photos?|pictures?|pics?)\b|how (do|can) i (add|upload|send|put) (photos?|pictures?|pics?)")
 def _(m, t): return "ui.photo_help", {}

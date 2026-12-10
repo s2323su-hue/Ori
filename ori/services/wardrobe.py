@@ -1,0 +1,539 @@
+"""Wardrobe: your closet, an outfit board, saved looks and an AI stylist.
+
+Ported from the wardrobe web prototype (wardrobe-ref/ in the project): the same item model,
+outfit scoring, slot cycling and starter pieces. Everything lives on the Pi in
+~/.local/share/ori/wardrobe/ (wardrobe.json plus the photos in photos/).
+
+Clothes are added from a phone at http://<clock>.local:8790/wardrobe (share.py), where the
+background is cut out in the phone's browser and the AI names and sorts each piece.
+The AI is Ori's own (ChatGPT through the voice service, or the Hailo fallback).
+"""
+import base64
+import colorsys
+import json
+import logging
+import random
+import re
+import threading
+import time
+
+from ..core.config import DATA_DIR
+
+log = logging.getLogger("wardrobe")
+WDIR = DATA_DIR / "wardrobe"
+PHOTOS = WDIR / "photos"
+DATA = WDIR / "wardrobe.json"
+CATS = ("top", "bottom", "shoes", "acc")
+LABEL = {"top": "Tops", "bottom": "Bottoms", "shoes": "Shoes", "acc": "Accessories"}
+MAX_ITEMS = 500
+
+
+# ---------- colour and outfit scoring (as in the prototype) ----------
+def hsl(hexc):
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})", hexc or "")
+    if not m:
+        return 0.0, 0.0, 0.5
+    n = int(m.group(1), 16)
+    r, g, b = (n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return h * 360, s, l
+
+
+def is_neutral(c):
+    h, s, l = c
+    return (s < .2 or l < .16 or l > .9 or (195 < h < 255 and s < .6 and l < .6)
+            or (15 <= h <= 60 and s < .55 and .25 < l < .85))
+
+
+def pair_score(a, b):
+    A, B = hsl(a.get("color")), hsl(b.get("color"))
+    if is_neutral(A) or is_neutral(B):
+        return 1.0
+    d = abs(A[0] - B[0])
+    dh = min(d, 360 - d)
+    return .9 if dh < 35 else .8 if dh > 150 else .4 if dh < 90 else .5
+
+
+def score_outfit(items):
+    if len(items) < 2:
+        return 0.0
+    pairs = [(a, b) for i, a in enumerate(items) for b in items[i + 1:]]
+    s = sum(pair_score(a, b) for a, b in pairs) / len(pairs)
+    fs = [i.get("f") or 3 for i in items]
+    s -= .15 * max(0, max(fs) - min(fs) - 1)
+    if len({i.get("season") for i in items if i.get("season") not in (None, "all")}) > 1:
+        s -= .2
+    if sum(1 for i in items if not is_neutral(hsl(i.get("color")))) > 2:
+        s -= .25
+    return s
+
+
+def is_hat(item):
+    return bool(item) and item.get("cat") == "acc" and re.search(r"\b(cap|hat|beanie|beret|bucket)\b", item.get("name", ""), re.I)
+
+
+# ---------- the starter pieces, drawn as SVG (as in the prototype) ----------
+def _shade(h, a, lighten=False):
+    n = int(h[1:], 16)
+    out = []
+    for v in (n >> 16 & 255, n >> 8 & 255, n & 255):
+        v = v + (255 - v) * a if lighten else v * (1 - a)
+        out.append(f"{max(0, min(255, round(v))):02x}")
+    return "#" + "".join(out)
+
+
+def garment_svg(kind, c):
+    d, l = _shade(c, .25), _shade(c, .28, True)
+    st = f'stroke="{d}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"'
+    if kind == "tee":
+        g = (f'<path d="M62 28 L86 20 Q100 38 114 20 L138 28 L182 62 L162 92 L142 78 L142 180 L58 180 L58 78 L38 92 L18 62 Z" fill="{c}" {st}/>'
+             f'<path d="M86 20 Q100 38 114 20" fill="none" stroke="{d}" stroke-width="5" stroke-linecap="round"/>'
+             f'<path d="M58 78 L62 34 M142 78 L138 34 M60 172 H140" stroke="{d}" stroke-width="1.5" opacity=".45" fill="none"/>')
+    elif kind == "hoodie":
+        g = (f'<path d="M62 34 L86 24 Q100 44 114 24 L138 34 L184 74 L174 156 L150 154 L142 96 L142 182 L58 182 L58 96 L50 154 L26 156 L16 74 Z" fill="{c}" {st}/>'
+             f'<path d="M78 26 Q100 2 122 26 Q114 54 100 58 Q86 54 78 26 Z" fill="{_shade(c, .14)}" {st}/>'
+             f'<path d="M94 58 V90 M106 58 V90" stroke="{l}" stroke-width="2.5" stroke-linecap="round"/>'
+             f'<path d="M68 132 H132 L140 168 H60 Z" fill="none" {st}/>'
+             f'<path d="M26 156 L50 154 M150 154 L174 156 M60 176 H140" stroke="{d}" stroke-width="6" opacity=".5" fill="none"/>')
+    elif kind == "shirt":
+        dots = "".join(f'<circle cx="100" cy="{y}" r="2.6" fill="{d}"/>' for y in (66, 92, 118, 144, 170))
+        g = (f'<path d="M60 30 L88 22 L100 40 L112 22 L140 30 L184 74 L176 158 L152 156 L142 98 L142 184 L58 184 L58 98 L48 156 L24 158 L16 74 Z" fill="{c}" {st}/>'
+             f'<path d="M88 22 L100 40 L80 52 L66 34 Z M112 22 L100 40 L120 52 L134 34 Z" fill="{l}" {st}/>'
+             f'<path d="M100 40 V184" stroke="{d}" stroke-width="2" fill="none"/>'
+             f'<path d="M112 78 H132 V98 H112 Z" fill="none" stroke="{d}" stroke-width="1.8"/>{dots}')
+    elif kind == "sweater":
+        knit = "".join(f'<path d="M{x} 50 V164" stroke="{d}" stroke-width="1.5" opacity=".25" fill="none"/>' for x in range(70, 131, 12))
+        g = (f'<path d="M62 30 L88 22 Q100 36 112 22 L138 30 L184 74 L176 160 L150 158 L142 98 L142 182 L58 182 L58 98 L50 158 L24 160 L16 74 Z" fill="{c}" {st}/>{knit}'
+             f'<path d="M88 22 Q100 36 112 22" fill="none" stroke="{d}" stroke-width="7" stroke-linecap="round"/>'
+             f'<path d="M24 160 L50 158 M150 158 L176 160 M60 175 H140" stroke="{d}" stroke-width="9" opacity=".4" fill="none"/>')
+    elif kind == "jeans":
+        g = (f'<path d="M62 18 H138 L150 186 H108 L100 76 L92 76 L92 186 H50 Z" fill="{c}" {st}/>'
+             f'<path d="M62 18 H138 V32 H62 Z" fill="{d}" opacity=".35"/>'
+             f'<path d="M100 32 V76 M66 32 Q84 50 90 32 M134 32 Q116 50 110 32" fill="none" stroke="{d}" stroke-width="2"/>'
+             f'<path d="M68 92 L60 182 M132 92 L140 182" stroke="{l}" stroke-width="2" stroke-dasharray="4 4" fill="none"/>')
+    elif kind == "trousers":
+        g = (f'<path d="M64 18 H136 L144 186 H108 L100 80 L92 80 L92 186 H56 Z" fill="{c}" {st}/>'
+             f'<path d="M64 18 H136 V30 H64 Z" fill="{d}" opacity=".35"/><circle cx="100" cy="24" r="3" fill="{l}"/>'
+             f'<path d="M100 30 V80 M74 96 L72 182 M126 96 L128 182" stroke="{l}" stroke-width="1.8" opacity=".7" fill="none"/>')
+    elif kind == "shorts":
+        g = (f'<path d="M60 22 H140 L154 128 H108 L100 72 L92 72 L92 128 H46 Z" fill="{c}" {st}/>'
+             f'<path d="M60 22 H140 V36 H60 Z" fill="{d}" opacity=".35"/>'
+             f'<path d="M100 36 V72 M66 38 Q82 54 88 38 M134 38 Q118 54 112 38 M50 120 H92 M108 120 H150" fill="none" stroke="{d}" stroke-width="2"/>')
+    elif kind == "skirt":
+        g = (f'<path d="M68 28 H132 L176 168 Q100 182 24 168 Z" fill="{c}" {st}/>'
+             f'<path d="M68 28 H132 V42 H68 Z" fill="{d}" opacity=".35"/>'
+             f'<path d="M84 44 L62 172 M100 44 V178 M116 44 L138 172" stroke="{d}" stroke-width="1.8" opacity=".5" fill="none"/>')
+    elif kind == "sneakers":
+        g = (f'<path d="M16 150 H186 Q190 150 190 158 Q190 170 176 170 H30 Q16 170 16 158 Z" fill="#f4f1ea" {st}/>'
+             f'<path d="M20 152 Q18 120 42 116 L66 108 Q82 92 104 100 L124 114 Q176 120 188 150 Z" fill="{c}" {st}/>'
+             f'<path d="M152 124 Q178 130 186 148 L158 148 Z" fill="{l}" opacity=".6"/>'
+             f'<path d="M82 104 L96 118 M94 98 L108 112 M106 98 L120 110" stroke="{_shade(c, .75, True)}" stroke-width="3" stroke-linecap="round" fill="none"/>'
+             f'<path d="M22 136 Q20 122 32 118" fill="none" stroke="{d}" stroke-width="2"/>')
+    elif kind == "boots":
+        laces = "".join(f'<path d="M50 {y} L96 {y}" stroke="{l}" stroke-width="3" stroke-linecap="round"/>' for y in (50, 64, 78, 92))
+        g = (f'<path d="M46 20 H98 L100 104 Q140 112 168 126 Q190 134 190 154 L190 162 H40 Q34 100 46 20 Z" fill="{c}" {st}/>'
+             f'<path d="M36 158 H192 V172 Q192 176 186 176 H44 Q36 176 36 168 Z" fill="{_shade(c, .55)}" {st}/>'
+             f'<path d="M46 20 H98 V34 H46 Z" fill="{l}" opacity=".4"/>{laces}')
+    elif kind == "loafers":
+        g = (f'<path d="M22 140 Q24 118 52 114 L100 112 Q150 116 178 138 Q192 148 188 160 H22 Z" fill="{c}" {st}/>'
+             f'<path d="M20 156 H190 V168 Q190 172 184 172 H28 Q20 172 20 164 Z" fill="{_shade(c, .5)}" {st}/>'
+             f'<path d="M52 114 Q70 126 100 112" fill="{_shade(c, .5)}" stroke="none"/>'
+             f'<path d="M92 118 H122 V130 H92 Z" fill="none" stroke="{d}" stroke-width="2.2"/>'
+             f'<path d="M104 118 V130" stroke="{d}" stroke-width="1.5"/>')
+    elif kind == "cap":
+        g = (f'<path d="M34 124 Q30 52 100 48 Q168 52 164 124 Z" fill="{c}" {st}/>'
+             f'<path d="M110 118 Q176 106 196 128 Q150 142 110 132 Z" fill="{_shade(c, .15)}" {st}/>'
+             f'<path d="M100 48 Q82 84 84 124 M100 48 Q118 84 116 124" stroke="{d}" stroke-width="1.8" opacity=".5" fill="none"/>'
+             f'<circle cx="100" cy="48" r="4" fill="{d}"/>')
+    elif kind == "beanie":
+        ribs = "".join(f'<path d="M{x} 120 V142" stroke="{d}" stroke-width="1.5" opacity=".5" fill="none"/>' for x in range(44, 157, 10))
+        g = (f'<path d="M40 128 Q36 40 100 36 Q164 40 160 128 Z" fill="{c}" {st}/>'
+             f'<path d="M34 116 H166 V146 H34 Z" fill="{l}" {st}/>{ribs}')
+    elif kind == "belt":
+        holes = "".join(f'<circle cx="{x}" cy="99" r="3" fill="{d}"/>' for x in (120, 134, 148, 162, 176))
+        g = (f'<rect x="8" y="84" width="184" height="30" rx="6" fill="{c}" {st}/>{holes}'
+             f'<rect x="20" y="78" width="30" height="42" rx="4" fill="none" stroke="#b9b9b9" stroke-width="5"/>'
+             f'<path d="M35 99 H72" stroke="#b9b9b9" stroke-width="4" stroke-linecap="round"/>'
+             f'<path d="M80 90 H186 M80 108 H186" stroke="{l}" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>')
+    elif kind == "chain":
+        g = (f'<path d="M26 36 Q100 196 174 36" fill="none" stroke="{d}" stroke-width="9" stroke-linecap="round" stroke-dasharray="11 5"/>'
+             f'<path d="M26 36 Q100 196 174 36" fill="none" stroke="{c}" stroke-width="6" stroke-linecap="round" stroke-dasharray="11 5"/>'
+             f'<circle cx="100" cy="120" r="9" fill="{c}" {st}/>')
+    else:   # tote
+        g = (f'<path d="M66 78 Q66 18 100 18 Q134 18 134 78" fill="none" stroke="{d}" stroke-width="9" stroke-linecap="round"/>'
+             f'<path d="M36 74 H164 L174 186 H26 Z" fill="{c}" {st}/>'
+             f'<rect x="64" y="108" width="72" height="44" rx="4" fill="none" stroke="{d}" stroke-width="2"/>')
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 200 200">{g}</svg>'
+
+
+STARTER = [
+    ("White tee", "top", "tee", "#f1efe9", 2, "warm", ["basic", "casual"]), ("Black tee", "top", "tee", "#26262a", 2, "warm", ["basic"]),
+    ("Black hoodie", "top", "hoodie", "#2f2f33", 1, "cool", ["streetwear", "cozy"]), ("Grey sweater", "top", "sweater", "#8a8d93", 3, "cool", ["knit", "smart casual"]),
+    ("Light blue shirt", "top", "shirt", "#a9c4e4", 4, "all", ["button-up", "smart"]), ("Mustard sweater", "top", "sweater", "#d9a21b", 2, "cool", ["knit", "bold"]),
+    ("Blue jeans", "bottom", "jeans", "#4a6a94", 2, "all", ["denim", "casual"]), ("Black jeans", "bottom", "jeans", "#26262a", 2, "all", ["denim"]),
+    ("Beige trousers", "bottom", "trousers", "#cdbb97", 3, "all", ["chino", "smart casual"]), ("Black trousers", "bottom", "trousers", "#2b2b30", 4, "all", ["tailored", "smart"]),
+    ("Beige shorts", "bottom", "shorts", "#d8c7a3", 2, "warm", ["summer"]), ("Navy skirt", "bottom", "skirt", "#27406f", 3, "all", ["pleated"]),
+    ("White sneakers", "shoes", "sneakers", "#f1efe9", 2, "all", ["clean", "casual"]), ("Black sneakers", "shoes", "sneakers", "#2b2b30", 2, "all", ["streetwear"]),
+    ("Brown loafers", "shoes", "loafers", "#6b4a35", 4, "all", ["smart"]), ("Black boots", "shoes", "boots", "#222226", 3, "cool", ["rugged"]),
+    ("Black cap", "acc", "cap", "#26262a", 2, "warm", ["casual"]), ("Grey beanie", "acc", "beanie", "#6f737a", 2, "cool", ["winter"]),
+    ("Tan belt", "acc", "belt", "#a67c52", 3, "all", ["leather"]), ("Silver chain", "acc", "chain", "#c0c4c9", 2, "all", ["jewelry"]),
+    ("Canvas tote", "acc", "tote", "#cdbb97", 2, "all", ["bag"]),
+]
+
+
+def slug(name):
+    return "st-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+# ---------- the AI stylist and photo scan ----------
+SCAN_PROMPT = ('Look at this photo of one clothing item. Reply with ONLY JSON like {"name":"short descriptive name, max 5 words, '
+               'e.g. navy oversized hoodie","category":"top|bottom|shoes|acc","formality":3,"season":"warm|cool|all",'
+               '"tags":["up to 4 style words"]}. formality: 1 loungewear, 2 casual, 3 smart casual, 4 business, 5 formal.')
+
+
+def first_json(text):
+    """The first {...} object in a reply, or {}."""
+    if not text:
+        return {}
+    try:
+        return json.loads(text[text.index("{"):text.rindex("}") + 1])
+    except (ValueError, json.JSONDecodeError):
+        return {}
+
+
+def stylist_messages(items, vibe, weather=""):
+    closet = [{"id": i["id"], "name": i["name"], "category": i["cat"], "color": i.get("color"),
+               "formality": i.get("f"), "season": i.get("season"), "tags": i.get("tags", [])} for i in items]
+    ask = ("You are a friendly fashion stylist. Using ONLY items from this closet (JSON): " + json.dumps(closet)
+           + f'\nThe person wants this vibe: "{vibe[:200]}"'
+           + (f"\nToday's weather in Singapore: {weather}. Dress for it." if weather else "")
+           + "\nPick one outfit: at most one item per category (top, bottom, shoes, acc). Accessories are optional. "
+             'Reply with ONLY JSON like {"ids":["id1","id2"],"reason":"one or two short, friendly sentences"}.')
+    return [{"role": "system", "content": "You reply with JSON only."}, {"role": "user", "content": ask}]
+
+
+class Wardrobe:
+    def __init__(self, bridge, ai=None, weather=None):
+        """ai(messages, vision=False) -> text or None (blocking; called off the UI thread).
+        weather() -> a short description of today's weather, or ""."""
+        self.bridge, self.ai, self.weather = bridge, ai, weather or (lambda: "")
+        PHOTOS.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        try:
+            d = json.loads(DATA.read_text())
+        except (OSError, ValueError):
+            d = {}
+        self.items = [i for i in d.get("items", []) if isinstance(i, dict) and i.get("cat") in CATS]
+        self.saved = [o for o in d.get("saved", []) if isinstance(o, dict)]
+        self.outfit = {k: v for k, v in (d.get("outfit") or {}).items() if k in CATS}
+        self.why = d.get("why", "")
+        self.locks = {}
+        self.busy = False
+        self.status = ""
+        if not self.items and not d.get("seeded"):
+            self.add_starter(quiet=True)
+        self._seeded = True
+        if not any(self.by_id(i) for i in self.outfit.values()):
+            self.outfit = self.curate({})
+            self.why = self.note(self.outfit)
+        self._save()
+        self.emit()
+
+    # ---------- storage ----------
+    def _save(self):
+        with self._lock:
+            WDIR.mkdir(parents=True, exist_ok=True)
+            tmp = DATA.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"items": self.items, "saved": self.saved, "outfit": self.outfit,
+                                       "why": self.why, "seeded": True}))
+            tmp.replace(DATA)
+
+    def by_id(self, id_):
+        return next((i for i in self.items if i["id"] == id_), None)
+
+    def view(self):
+        def item(i):
+            p = PHOTOS / i["photo"] if i.get("photo") else None
+            return {"id": i["id"], "name": i["name"], "cat": i["cat"], "color": i.get("color", "#888888"),
+                    "url": p.as_uri() if p and p.exists() else "", "cut": bool(i.get("cut")),
+                    "hat": bool(is_hat(i))}
+        items = [item(i) for i in self.items]
+        saved = []
+        for n, o in enumerate(self.saved):
+            pieces = [self.by_id(o.get(c)) for c in CATS]
+            saved.append({"index": n, "names": " · ".join(p["name"] for p in pieces if p),
+                          "pieces": [item(p) for p in pieces if p]})
+        return {"items": items, "outfit": {c: self.outfit.get(c, "") for c in CATS},
+                "why": self.why, "locks": {c: bool(self.locks.get(c)) for c in CATS},
+                "saved": saved, "busy": self.busy, "status": self.status,
+                "counts": {c: sum(1 for i in self.items if i["cat"] == c) for c in CATS}}
+
+    def emit(self):
+        v = self.view()
+        try:
+            self.bridge.call_in_ui(lambda: self.bridge.set("wardrobe", v))
+        except Exception as exc:
+            log.info("couldn't update the screen: %s", exc)
+
+    # ---------- outfits ----------
+    def _pick_items(self, o):
+        return [i for i in (self.by_id(o.get(c)) for c in CATS) if i]
+
+    def curate(self, locked):
+        cands = []
+        for _ in range(14):
+            o = {}
+            for c in CATS:
+                if locked.get(c) and self.by_id(locked[c]):
+                    o[c] = locked[c]
+                    continue
+                pool = [i for i in self.items if i["cat"] == c]
+                if pool and (c != "acc" or random.random() < .6):
+                    o[c] = random.choice(pool)["id"]
+            cands.append((score_outfit(self._pick_items(o)) + random.random() * .08, o))
+        cands.sort(key=lambda c: c[0], reverse=True)
+        return random.choice(cands[:3])[1] if cands else {}
+
+    def note(self, o):
+        its = self._pick_items(o)
+        if len(its) < 2:
+            return ""
+        col = [i for i in its if not is_neutral(hsl(i.get("color")))]
+        if not col:
+            return "An all-neutral palette: easy to wear and hard to get wrong."
+        if len(col) == 1:
+            return f"Neutral base with one accent: {col[0]['name'].lower()}."
+        return "Two colours that sit well together." if len(col) == 2 else "A bold, colourful look."
+
+    def describe(self, o=None):
+        its = self._pick_items(o or self.outfit)
+        names = [i["name"].lower() for i in its]
+        if not names:
+            return "Your closet is empty."
+        return (", ".join(names[:-1]) + " and " + names[-1]) if len(names) > 1 else names[0]
+
+    def shuffle(self):
+        with self._lock:
+            locked = {c: self.outfit.get(c) for c in CATS if self.locks.get(c) and self.outfit.get(c)}
+            self.outfit = self.curate(locked)
+            self.why = self.note(self.outfit)
+            self.status = ""
+            self._save()
+        self.emit()
+        return f"How about {self.describe()}?"
+
+    def cycle(self, cat, dir=1):
+        if cat not in CATS:
+            return ""
+        with self._lock:
+            pool = [i for i in self.items if i["cat"] == cat]
+            if not pool:
+                return ""
+            opts = ([None] if cat == "acc" else []) + pool
+            cur = self.outfit.get(cat)
+            ids = [i["id"] if i else None for i in opts]
+            k = ids.index(cur) if cur in ids else (-1 if dir > 0 else 0)
+            nxt = opts[(k + int(dir)) % len(opts)]
+            if nxt:
+                self.outfit[cat] = nxt["id"]
+            else:
+                self.outfit.pop(cat, None)
+            self.why = self.note(self.outfit)
+            self._save()
+        self.emit()
+        return ""
+
+    def put(self, id_):
+        """Wear this piece (tapped in the closet): it replaces whatever is in its slot."""
+        it = self.by_id(id_)
+        if not it:
+            return ""
+        with self._lock:
+            self.outfit[it["cat"]] = it["id"]
+            self.why = self.note(self.outfit)
+            self._save()
+        self.emit()
+        return ""
+
+    def lock(self, cat):
+        if cat in CATS:
+            self.locks[cat] = not self.locks.get(cat)
+            self.emit()
+        return ""
+
+    def apply(self, ids, reason=""):
+        with self._lock:
+            o = {}
+            for id_ in ids or []:
+                i = self.by_id(str(id_))
+                if i:
+                    o[i["cat"]] = i["id"]
+            if not o:
+                return False
+            self.outfit, self.locks = o, {}
+            self.why = str(reason or self.note(o))[:300]
+            self.status = ""
+            self._save()
+        self.emit()
+        return True
+
+    # ---------- the AI stylist ----------
+    def style(self, vibe=""):
+        """Touch: pick an outfit for a vibe in the background; the board updates when it's ready."""
+        vibe = (vibe or "").strip() or "something good for today"
+        if self.busy:
+            return ""
+        if len(self.items) < 3:
+            return "Add a few more pieces first."
+        if self.ai is None:
+            return "The stylist isn't available."
+        self.busy, self.status = True, f"Styling “{vibe}”…"
+        self.emit()
+        threading.Thread(target=self._style, args=(vibe,), name="stylist", daemon=True).start()
+        return ""
+
+    def _style(self, vibe):
+        try:
+            text = self.ai(stylist_messages(self.items, vibe, self.weather()))
+            pick = first_json(text)
+            ok = self.apply(pick.get("ids") or [], pick.get("reason") or "")
+            self.status = "" if ok else "The stylist couldn't answer. Try again in a moment."
+        except Exception as exc:
+            log.warning("stylist failed: %s", exc)
+            self.status = "The stylist couldn't answer. Try again in a moment."
+        finally:
+            self.busy = False
+            self.emit()
+
+    def closet_for_ai(self):
+        """For the voice service, which asks the AI itself."""
+        return {"items": [dict(i) for i in self.items], "weather": self.weather(), "say": ""}
+
+    def scan(self, jpeg_b64):
+        """From the phone page: name and sort one photo. Returns a dict or {}."""
+        if self.ai is None or not jpeg_b64:
+            return {}
+        msg = [{"role": "user", "content": [
+            {"type": "text", "text": SCAN_PROMPT},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + jpeg_b64}}]}]
+        j = first_json(self.ai(msg, vision=True))
+        if not j:
+            return {}
+        return {"name": str(j.get("name") or "")[:50],
+                "category": j.get("category") if j.get("category") in CATS else None,
+                "formality": max(1, min(5, int(round(float(j.get("formality") or 3))))),
+                "season": j.get("season") if j.get("season") in ("warm", "cool", "all") else "all",
+                "tags": [str(t)[:20] for t in (j.get("tags") or [])[:4]]}
+
+    # ---------- saved looks ----------
+    def save_look(self):
+        o = {c: self.outfit[c] for c in CATS if self.by_id(self.outfit.get(c))}
+        if not o:
+            return "There's nothing to save yet."
+        with self._lock:
+            if o not in self.saved:
+                self.saved.append(o)
+            self._save()
+        self.emit()
+        return "Outfit saved."
+
+    def wear(self, index):
+        try:
+            o = self.saved[int(index)]
+        except (IndexError, ValueError, TypeError):
+            return "I can't find that outfit."
+        self.apply(list(o.values()), "One of your saved looks.")
+        return ""
+
+    def unsave(self, index):
+        with self._lock:
+            try:
+                self.saved.pop(int(index))
+            except (IndexError, ValueError, TypeError):
+                return ""
+            self._save()
+        self.emit()
+        return ""
+
+    # ---------- the closet ----------
+    def delete(self, id_):
+        with self._lock:
+            it = self.by_id(id_)
+            if not it:
+                return "I can't find that piece."
+            self.items.remove(it)
+            for o in self.saved:
+                for k in [k for k, v in o.items() if v == id_]:
+                    del o[k]
+            self.saved = [o for o in self.saved if o]
+            if self.outfit.get(it["cat"]) == id_:
+                self.outfit.pop(it["cat"])
+            if it.get("photo") and it.get("src") != "starter":
+                try:
+                    (PHOTOS / it["photo"]).unlink()
+                except OSError:
+                    pass
+            self._save()
+        self.emit()
+        return f"Removed the {it['name'].lower()}."
+
+    def add_starter(self, quiet=False):
+        n = 0
+        with self._lock:
+            for name, cat, kind, color, f, season, tags in STARTER:
+                id_ = slug(name)
+                if self.by_id(id_):
+                    continue
+                photo = id_ + ".svg"
+                (PHOTOS / photo).write_text(garment_svg(kind, color))
+                self.items.append({"id": id_, "name": name, "cat": cat, "color": color, "f": f, "season": season,
+                                   "tags": tags, "cut": True, "photo": photo, "src": "starter"})
+                n += 1
+            if not quiet:
+                if not self.outfit:
+                    self.outfit = self.curate({})
+                    self.why = self.note(self.outfit)
+                self._save()
+        if not quiet:
+            self.emit()
+        return f"Added {n} starter pieces." if n else "All the starter pieces are already in your closet."
+
+    def add_item(self, body):
+        """From the phone page (server thread): {name, cat, color, photo: data URL, cut, f, season, tags}."""
+        name = str(body.get("name") or "").strip()[:60]
+        cat = body.get("cat")
+        if not name or cat not in CATS:
+            return False, "Give it a name and a type."
+        if len(self.items) >= MAX_ITEMS:
+            return False, "Your closet is full."
+        m = re.match(r"data:image/(webp|png|jpeg);base64,(.+)$", str(body.get("photo") or ""), re.S)
+        photo = ""
+        if m:
+            data = base64.b64decode(m.group(2), validate=False)
+            if len(data) > 4 * 1024 * 1024:
+                return False, "That picture is too big."
+            id_ = "p" + format(int(time.time() * 1000), "x") + format(random.randrange(16**4), "04x")
+            photo = f"{id_}.{'jpg' if m.group(1) == 'jpeg' else m.group(1)}"
+            (PHOTOS / photo).write_bytes(data)
+        else:
+            id_ = "p" + format(int(time.time() * 1000), "x") + format(random.randrange(16**4), "04x")
+        color = body.get("color") if re.fullmatch(r"#[0-9a-fA-F]{6}", str(body.get("color") or "")) else "#888888"
+        try:
+            f = max(1, min(5, int(round(float(body.get("f") or 3)))))
+        except (TypeError, ValueError):
+            f = 3
+        item = {"id": id_, "name": name, "cat": cat, "color": color, "photo": photo, "cut": bool(body.get("cut") and photo),
+                "f": f, "season": body.get("season") if body.get("season") in ("warm", "cool", "all") else "all",
+                "tags": [str(t)[:20] for t in (body.get("tags") or [])[:4]], "src": "phone"}
+        with self._lock:
+            self.items.append(item)
+            if not self.by_id(self.outfit.get(cat)):
+                self.outfit[cat] = id_
+            self._save()
+        self.emit()
+        log.info("added %s: %s", cat, name)
+        return True, id_
+
+    def photo_path(self, name):
+        p = PHOTOS / str(name).split("/")[-1]
+        return p if p.exists() else None

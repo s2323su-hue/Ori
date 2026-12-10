@@ -45,6 +45,7 @@ Skills:
 music_play {"query": text, "kind": "song"|"artist"|"album"|"playlist"|"liked"} - play anything on Spotify; moods/genres/activities = kind "playlist"
 music_control {"action": "pause"|"resume"|"next"|"previous"|"shuffle_on"|"shuffle_off"}
 what_song - what's playing now
+wardrobe {"vibe": text} - pick an outfit from the user's wardrobe ("what should I wear", "dress me for a date")
 briefing - a summary of the user's day (morning briefing, "how does my day look")
 bus_watch {"place": text or ""} - tell the user when it's time to leave for the bus
 dj {"mood": text or ""} - Jarvis DJs: plays a set and talks between songs (DJ, "be my DJ", "DJ something upbeat")
@@ -58,7 +59,7 @@ timer {"minutes": number}
 weather | time | date
 lights {"on": true|false} | device {"name": text, "on": true|false} | scene {"name": text}
 watch {"app": "youtube"|"netflix"|"disney plus"} | close_app
-show_page {"page": "clock"|"music"|"lyrics"|"rooms"|"watch"|"calendar"|"tasks"|"alarms"|"focus"}
+show_page {"page": "clock"|"music"|"lyrics"|"rooms"|"buses"|"watch"|"calendar"|"tasks"|"alarms"|"focus"|"wardrobe"}
 focus {"action": "start"|"stop"|"break"|"garden"}
 screen {"mode": "dark"|"light"|"night"|"day"|"glass"|"bubble"} - glass = Liquid Glass theme, bubble = the original theme
 bass {"change": "more"|"less"|"on"|"off"} - the music equaliser
@@ -229,6 +230,10 @@ class Voice:
         # The display asks Jarvis to speak up: a bus nudge, or the briefing after a wake-up alarm.
         d.register("say", lambda text: threading.Thread(target=self._announce, args=(str(text),), daemon=True).start() or "")
         d.register("briefing", lambda: threading.Thread(target=self._auto_briefing, daemon=True).start() or "")
+        # The display app's AI requests (the wardrobe stylist, naming a photo of a piece of clothing):
+        # one AI path for all of Ori. Only ChatGPT can look at pictures.
+        d.register("ai", lambda messages, vision=False: {"ok": True, "say": "", "text": (
+            self._ask_openai(messages, timeout=30) if vision else self._complete_slow(messages))})
         IPCServer(config.RUNTIME_DIR / "ori-voice.sock", d, lambda e: None).start()
 
     def _watch_audio(self):
@@ -617,6 +622,8 @@ class Voice:
                        "memory.list": m.what_i_know,
                        "memory.clear": m.forget_everything}[name]()
                 return say, False
+            if name == "wardrobe.style":
+                return self.dress(args.get("vibe", "")), False
             if name == "briefing":
                 if args.get("greeting"):
                     self.ui.command("ui.night", mode="off")      # "good morning" also ends night mode
@@ -760,6 +767,8 @@ class Voice:
         })
         if act == "briefing":
             return self.briefing()
+        if act == "wardrobe":
+            return self.dress(str(f.get("vibe") or ""))
         if act == "bus_watch":
             return self.ui.command("bus.watch", place=str(f.get("place") or "")).get("say", "Okay.")
         if act == "dj":
@@ -784,6 +793,21 @@ class Voice:
         # "stop" while an alarm rings should stop the alarm, not the music.
         res = self.ui.command("alarm.dismiss")
         return res.get("say") == "Okay."
+
+    # ---------- wardrobe: "what should I wear", "dress me for a date" ----------
+    def dress(self, vibe=""):
+        from ..services.wardrobe import first_json, stylist_messages
+        vibe = (vibe or "").strip() or "something good for today"
+        closet = self.ui.command("wardrobe.closet")
+        items = closet.get("items") or []
+        if len(items) < 3:
+            return "Your wardrobe needs a few more pieces first. Add them from your phone."
+        self.ui.command("ui.page", page="wardrobe")
+        pick = first_json(self._complete_slow(stylist_messages(items, vibe, closet.get("weather", ""))))
+        res = self.ui.command("wardrobe.apply", ids=pick.get("ids") or [], reason=pick.get("reason") or "")
+        if not res.get("ok") or not res.get("applied"):
+            return self.ui.command("wardrobe.shuffle").get("say") or "Here's an idea."
+        return pick.get("reason") or res.get("say") or "Here's an idea."
 
     # ---------- speaking up by itself ----------
     def _announce(self, text, wait=30):
@@ -968,6 +992,14 @@ class Voice:
                  self.cfg.get("openai_model") if used == "openai" else self.cfg["ollama_model"])
         return answer
 
+    def _complete_slow(self, messages):
+        """Like _complete, with more time (the stylist sends the whole closet)."""
+        if str(self.cfg.get("ai_provider", "openai")) == "openai":
+            answer = self._ask_openai(messages, timeout=30)
+            if answer is not None:
+                return answer
+        return self._ask_local(messages)
+
     def _complete(self, messages, with_name=False):
         """ChatGPT first (if set up), then the AI on the Pi. Returns the text (or None)."""
         order = ["openai", "local"] if str(self.cfg.get("ai_provider", "openai")) == "openai" else ["local"]
@@ -981,7 +1013,7 @@ class Voice:
     def _openai_key(self):
         return openai_key(self.cfg)
 
-    def _ask_openai(self, messages):
+    def _ask_openai(self, messages, timeout=None):
         key = self._openai_key()
         if not key:
             if not getattr(self, "_warned_key", False):
@@ -995,7 +1027,7 @@ class Voice:
             try:
                 req = urllib.request.Request("https://api.openai.com/v1/chat/completions", data=json.dumps(body).encode(),
                                              headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
-                with urllib.request.urlopen(req, timeout=float(self.cfg.get("openai_timeout", 12))) as resp:
+                with urllib.request.urlopen(req, timeout=float(timeout or self.cfg.get("openai_timeout", 12))) as resp:
                     return json.loads(resp.read())["choices"][0]["message"]["content"].strip()
             except urllib.error.HTTPError as exc:
                 detail = exc.read()[:300].decode("utf-8", "replace")

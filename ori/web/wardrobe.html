@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ori · Wardrobe</title>
+<style>
+:root{--bg:#f4f2ee;--card:#fff;--ink:#17161c;--mute:#6b6975;--line:rgba(0,0,0,.08);--accent:#1d7fe6;--accent-ink:#fff;--ok:#2f9e5a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0d10;--card:#1c1c21;--ink:#f5f5f7;--mute:#a1a1aa;--line:rgba(255,255,255,.1);--ok:#5fd08c}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,"Segoe UI",sans-serif;padding:max(20px,env(safe-area-inset-top)) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:0 auto;padding:0 16px 60px}
+h1{font-size:30px;margin:6px 0 2px;letter-spacing:-.5px}h2{font-size:19px;margin:22px 0 10px}
+.sub{color:var(--mute);margin:0 0 16px}.meta{color:var(--mute);font-size:14px}
+.card{background:var(--card);border-radius:22px;padding:18px;margin-bottom:16px;box-shadow:0 6px 24px rgba(0,0,0,.06)}
+button,select,input{font:inherit;color:var(--ink)}
+button{border-radius:14px;padding:12px 16px;cursor:pointer;border:1.5px solid var(--accent);background:none;color:var(--accent);font-weight:600}
+button.pri{background:var(--accent);color:var(--accent-ink)}button:disabled{opacity:.5}
+input[type=text],select{background:transparent;border:1px solid var(--line);border-radius:12px;padding:11px;min-width:0}
+input.code{width:100%;font-size:28px;letter-spacing:10px;text-align:center;padding:12px;margin-top:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row.m{margin-top:12px}.row>input[type=text]{flex:1 1 140px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--line);border-radius:99px;padding:4px 10px;color:var(--mute)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}.on .dot{background:var(--ok)}
+.chk{background-color:#fff;background-image:repeating-conic-gradient(#e6e6e6 0 25%,#fff 0 50%);background-size:12px 12px}
+.prev{height:180px;border-radius:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+.it{background:var(--card);border-radius:14px;overflow:hidden;position:relative;box-shadow:0 3px 12px rgba(0,0,0,.06)}
+.it .th{aspect-ratio:1;background-size:contain;background-repeat:no-repeat;background-position:center;display:flex;align-items:center;justify-content:center;font-size:34px}
+.it .nm{padding:6px 8px;font-size:12.5px;line-height:1.25}
+.it .x{position:absolute;top:4px;right:4px;padding:2px 9px;border-radius:99px;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px}
+.it .x.sure{background:#d6453b}
+.lst{display:flex;flex-direction:column;gap:8px}.li{display:flex;gap:10px;align-items:center}.li .th{width:44px;height:44px;border-radius:8px;background-size:contain;background-repeat:no-repeat;background-position:center}
+.err{color:#d6453b}.ok{color:var(--ok)}
+input[type=range]{flex:1;min-width:110px;accent-color:var(--accent)}
+.hidden{display:none}
+</style></head><body><main id="app"></main>
+<script>
+const ICON={top:"👕",bottom:"👖",shoes:"👟",acc:"🧢"},LABEL={top:"Tops",bottom:"Bottoms",shoes:"Shoes",acc:"Accessories"};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,Number(v)||a));
+/* ---- background cutout: from the wardrobe prototype, unchanged (runs on the phone) ---- */
+function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);res(im)};im.onerror=()=>rej(new Error("bad image"));im.src=u})}
+function cutout(cv,k){k=k==null?.5:k;const w=cv.width,h=cv.height,n=w*h,ctx=cv.getContext("2d"),img=ctx.getImageData(0,0,w,h),d=img.data,bl=new Float32Array(n*3);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let r=0,g=0,b=0,c=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx<0||xx>=w)continue;const i=(yy*w+xx)*4;r+=d[i];g+=d[i+1];b+=d[i+2];c++}}const o=(y*w+x)*3;bl[o]=r/c;bl[o+1]=g/c;bl[o+2]=b/c}
+ const d2=(p,c)=>{const a=bl[p*3]-c[0],b=bl[p*3+1]-c[1],e=bl[p*3+2]-c[2];return a*a+b*b+e*e};
+ const km=(idx,K)=>{if(!idx.length)return[];const f=idx[idx.length>>1],C=[[bl[f*3],bl[f*3+1],bl[f*3+2]]],st=Math.max(1,idx.length/300|0);
+  while(C.length<K){let best=-1,bd=-1;for(let t=0;t<idx.length;t+=st){const p=idx[t];let m=1e9;for(const c of C)m=Math.min(m,d2(p,c));if(m>bd){bd=m;best=p}}if(bd<260)break;C.push([bl[best*3],bl[best*3+1],bl[best*3+2]])}
+  let cnt=[];for(let it=0;it<7;it++){const sm=C.map(()=>[0,0,0,0]);for(let t=0;t<idx.length;t+=1){const p=idx[t];let bi=0,bm=1e9;for(let j=0;j<C.length;j++){const m=d2(p,C[j]);if(m<bm){bm=m;bi=j}}const e=sm[bi];e[0]+=bl[p*3];e[1]+=bl[p*3+1];e[2]+=bl[p*3+2];e[3]++}
+   C.forEach((c,j)=>{const e=sm[j];if(e[3]){c[0]=e[0]/e[3];c[1]=e[1]/e[3];c[2]=e[2]/e[3]}});cnt=sm.map(e=>e[3])}
+  return C.map((c,j)=>({c,n:cnt[j]})).filter(e=>e.n>=Math.max(3,idx.length*.04)).map(e=>e.c)};
+ const near=(p,C)=>{let m=1e9;for(const c of C){const v=d2(p,c);if(v<m)m=v}return Math.sqrt(m)};
+ const bi=[],rw=Math.max(2,Math.round(Math.min(w,h)*.012));
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<rw||y<rw||x>=w-rw||y>=h-rw)bi.push(y*w+x);
+ const BG=km(bi,4);if(!BG.length)return{ok:false};
+ let vs=0;for(const p of bi){const v=near(p,BG);vs+=v*v}const R=Math.max(14,2.2*Math.sqrt(vs/bi.length));
+ const shd=p=>{for(const c of BG){const cc=c[0]*c[0]+c[1]*c[1]+c[2]*c[2]||1,t=(bl[p*3]*c[0]+bl[p*3+1]*c[1]+bl[p*3+2]*c[2])/cc;if(t>=.55&&t<=.99&&Math.sqrt(d2(p,[c[0]*t,c[1]*t,c[2]*t]))<R*.7)return true}return false};
+ const fi=[],fs=[],cd=[],fx0=w*.28|0,fx1=w*.72|0,fy0=h*.28|0,fy1=h*.72|0;let tot=0;
+ for(let y=fy0;y<fy1;y++)for(let x=fx0;x<fx1;x++){tot++;const p=y*w+x,a=near(p,BG);cd.push(a);if(a>R*1.2){fi.push(p);if(!shd(p))fs.push(p)}}
+ if(fi.length<tot*.1)return{ok:false};
+ cd.sort((p,q)=>p-q);if(cd[cd.length>>1]<R*2.6)return{ok:false};
+ const useShadow=fs.length>=tot*.15,FG=km(useShadow?fs:fi,4),bias=.55+k*.9,isBg=new Uint8Array(n);
+ for(let p=0;p<n;p++){const a=near(p,BG);if(a>R*2.5&&!(useShadow&&shd(p)))continue;const f=near(p,FG);isBg[p]=(a<f*bias||(useShadow&&f>R*1.1&&shd(p)))?1:0}
+ const bg=new Uint8Array(n),q=new Int32Array(n);let qh=0,qt=0;
+ const push=(x,y)=>{const p=y*w+x;if(!bg[p]&&isBg[p]){bg[p]=1;q[qt++]=p}};
+ for(let x=0;x<w;x++){push(x,0);push(x,h-1)}for(let y=0;y<h;y++){push(0,y);push(w-1,y)}
+ while(qh<qt){const p=q[qh++],x=p%w,y=(p/w)|0;if(x>0)push(x-1,y);if(x<w-1)push(x+1,y);if(y>0)push(x,y-1);if(y<h-1)push(x,y+1)}
+ let fg=new Uint8Array(n);for(let p=0;p<n;p++)fg[p]=bg[p]?0:1;
+ for(let it=0;it<2;it++){const nf=new Uint8Array(n);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let c=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx>=0&&xx<w&&fg[yy*w+xx])c++}}nf[y*w+x]=c>=5?1:0}fg=nf}
+ const lab=new Int32Array(n),sz=[0];let nl=0;
+ for(let p0=0;p0<n;p0++){if(!fg[p0]||lab[p0])continue;nl++;let s=0;qh=0;qt=0;q[qt++]=p0;lab[p0]=nl;
+  while(qh<qt){const p=q[qh++],x=p%w,y=(p/w)|0;s++;const nb=[x>0?p-1:-1,x<w-1?p+1:-1,y>0?p-w:-1,y<h-1?p+w:-1];for(const m of nb)if(m>=0&&fg[m]&&!lab[m]){lab[m]=nl;q[qt++]=m}}sz.push(s)}
+ const big=Math.max(...sz);for(let p=0;p<n;p++)if(fg[p]&&sz[lab[p]]<Math.max(big*.12,n*.015))fg[p]=0;
+ let cnt=0;for(let p=0;p<n;p++)cnt+=fg[p];if(cnt<n*.04||cnt>n*.92)return{ok:false};
+ for(let p=0;p<n;p++)bg[p]=fg[p]?0:1;
+ const e1=new Uint8Array(n),nb=(a,p,x,y)=>(x>0&&a[p-1])||(x<w-1&&a[p+1])||(y>0&&a[p-w])||(y<h-1&&a[p+w]);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(!bg[p]&&nb(bg,p,x,y))e1[p]=1}
+ let x0=w,y0=h,x1=0,y1=0;const mask=new Uint8Array(n);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const p=y*w+x;if(bg[p]||e1[p]){d[p*4+3]=0;continue}
+  mask[p]=1;if(nb(e1,p,x,y))d[p*4+3]=170;
+  if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ if(x1<=x0||y1<=y0)return{ok:false};
+ const tmp=document.createElement("canvas");tmp.width=w;tmp.height=h;tmp.getContext("2d").putImageData(img,0,0);
+ const pad=4;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(h-1,y1+pad);
+ const out=document.createElement("canvas");out.width=x1-x0+1;out.height=y1-y0+1;out.getContext("2d").drawImage(tmp,x0,y0,out.width,out.height,0,0,out.width,out.height);
+ return{ok:true,canvas:out,mask,w,h}}
+function dominant(cv){const d=cv.getContext("2d").getImageData(0,0,cv.width,cv.height).data,bins=new Map();let n=0;
+ for(let i=0;i<d.length;i+=16){if(d[i+3]<200)continue;n++;const r=d[i],g=d[i+1],b=d[i+2],k=(r>>4)<<8|(g>>4)<<4|(b>>4),e=bins.get(k)||[0,0,0,0];e[0]++;e[1]+=r;e[2]+=g;e[3]+=b;bins.set(k,e)}
+ if(!n)return null;let best=null;for(const e of bins.values())if(!best||e[0]>best[0])best=e;
+ const hx=v=>Math.round(v).toString(16).padStart(2,"0");return"#"+hx(best[1]/best[0])+hx(best[2]/best[0])+hx(best[3]/best[0])}
+function renderCut(cv,k){const c=k<0?{ok:false}:cutout(cv,k),fin=c.ok?c.canvas:cv;let photo;
+ if(c.ok){photo=fin.toDataURL("image/webp",.85);if(photo.indexOf("data:image/webp")!==0)photo=fin.toDataURL("image/png")}else photo=fin.toDataURL("image/jpeg",.8);
+ return{photo,cut:c.ok,color:dominant(fin)}}
+// Ori's screen is bigger than the prototype's, so photos are kept at up to 480 px (was 300).
+async function prepPhoto(file){const im=await loadImg(file),s=Math.min(1,480/Math.max(im.width,im.height)),cv=document.createElement("canvas");
+ cv.width=Math.max(1,Math.round(im.width*s));cv.height=Math.max(1,Math.round(im.height*s));cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
+ const jpeg=await new Promise(r=>cv.toBlob(r,"image/jpeg",.8));return Object.assign(renderCut(cv,.5),{jpeg,src:cv})}
+/* ---- talking to Ori ---- */
+function toB64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)})}
+let CODE="";try{CODE=localStorage.getItem("oriCode")||""}catch(e){}
+async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ori-Code":CODE},body:body===undefined?undefined:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));if(r.status===403){needCode=true;render();throw new Error("code")}if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
+async function scanPhoto(blob){if(!INFO.ai)return null;try{const j=await api("/wardrobe/scan",{image:await toB64(blob)});if(!j||!j.name&&!j.category)return null;
+ return{name:String(j.name||"").slice(0,50),cat:ICON[j.category]?j.category:null,f:Math.round(clamp(j.formality,1,5)),season:["warm","cool","all"].includes(j.season)?j.season:"all",tags:Array.isArray(j.tags)?j.tags.slice(0,4).map(t=>String(t).slice(0,20)):[]}}catch(e){return null}}
+function el(t,a={},...k){const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(n==="on")for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(n==="style")e.style.cssText=v;else if(n in e)e[n]=v;else e.setAttribute(n,v)}k.flat().forEach(c=>e.append(c));return e}
+let INFO={ai:false},CL=[],online=null,needCode=!CODE,draft=null,batch=null,batchCat="top",flash="",busy=false;
+async function refresh(){try{INFO=await api("/wardrobe/info");const j=await api("/wardrobe/list");CL=j.items||[];online=true;needCode=false;try{localStorage.setItem("oriCode",CODE)}catch(e){}}catch(e){if(e.message!=="code")online=false}render()}
+const cam=el("input",{type:"file",accept:"image/*",capture:"environment",style:"display:none",on:{change:e=>{handle(e.target.files);e.target.value=""}}});
+const many=el("input",{type:"file",accept:"image/*",multiple:true,style:"display:none",on:{change:e=>{handle(e.target.files);e.target.value=""}}});
+document.body.append(cam,many);
+async function handle(fl){const files=[...fl].filter(f=>/^image\//.test(f.type)||/\.(heic|jpe?g|png|webp)$/i.test(f.name));if(!files.length)return;flash="";
+ if(files.length===1)await single(files[0]);else await runBatch(files)}
+async function single(file){draft={stat:"Preparing photo…",name:"",cat:"top",color:"#8aa0b8",photo:null,cut:false,src:null,k:.5,meta:null};batch=null;render();
+ try{const p=await prepPhoto(file);Object.assign(draft,{photo:p.photo,cut:p.cut,src:p.src,color:p.color||draft.color});
+  draft.stat=(p.cut?"Background removed. ":"Couldn’t find the edges, so the background is kept. Try the slider, or a contrasting surface. ")+(INFO.ai?"Asking Ori what it is…":"");render();
+  const sc=await scanPhoto(p.jpeg);
+  if(sc){if(sc.name)draft.name=sc.name;if(sc.cat)draft.cat=sc.cat;draft.meta={f:sc.f,season:sc.season,tags:sc.tags};draft.stat="Scanned. Check the details, then tap Add."}
+  else draft.stat=(p.cut?"Background removed. ":"Couldn’t find the edges, so the background is kept. ")+"Fill in the name and type, then tap Add."}
+ catch(e){draft.stat="Couldn’t read that photo. (iPhone: Settings › Camera › Formats › Most Compatible.)"}
+ render()}
+async function runBatch(files){draft=null;busy=true;batch={rows:files.map(f=>({name:f.name.replace(/\.[^.]+$/,""),st:"Waiting…",photo:null,ok:null})),done:false};render();
+ for(let i=0;i<files.length;i++){const row=batch.rows[i];
+  try{row.st="Cutting out…";render();const p=await prepPhoto(files[i]);row.photo=p.photo;row.st="Scanning…";render();
+   const sc=INFO.ai?await scanPhoto(p.jpeg):null;
+   const it=Object.assign({name:(sc&&sc.name)||row.name,cat:(sc&&sc.cat)||batchCat,color:p.color,photo:p.photo,cut:p.cut},sc?{f:sc.f,season:sc.season,tags:sc.tags}:{});
+   await api("/wardrobe/item",it);row.name=it.name;row.ok=true;row.st=(p.cut?"Added":"Added (background kept)")+(sc?"":" as "+LABEL[it.cat].toLowerCase())}
+  catch(e){row.ok=false;row.st=e.message==="code"?"Enter the code, then add again":"Couldn’t add"}
+  render()}
+ batch.done=true;busy=false;await refresh()}
+function cutCtl(){const st=el("span",{className:"meta",textContent:draft.cut?"Background removed":"Original photo"});
+ const apply=k=>{draft.k=k;Object.assign(draft,renderCut(draft.src,k));const im=document.getElementById("cutprev");if(im)im.style.backgroundImage="url("+draft.photo+")";const c=document.getElementById("colorin");if(c)c.value=draft.color;st.textContent=draft.cut?"Background removed":k<0?"Original photo":"Couldn’t find the edges at this setting"};
+ let tm=0;const sl=el("input",{type:"range",min:0,max:100,value:Math.round((draft.k<0?.5:draft.k)*100),on:{input:e=>{clearTimeout(tm);const v=Number(e.target.value)/100;tm=setTimeout(()=>apply(v),50)}}});
+ return el("div",{className:"row m"},el("span",{className:"meta",textContent:"Cutout"}),sl,el("button",{type:"button",textContent:"Original",on:{click:()=>apply(-1)}}),el("button",{type:"button",textContent:"Cut out",on:{click:()=>{sl.value=50;apply(.5)}}}),st)}
+function draftCard(){const d=draft,name=el("input",{type:"text",placeholder:"Item name, e.g. denim jacket",value:d.name,on:{input:e=>{d.name=e.target.value}}}),
+ cat=el("select",{on:{change:e=>{d.cat=e.target.value}}},Object.keys(LABEL).map(c=>el("option",{value:c,textContent:LABEL[c],selected:c===d.cat}))),
+ col=el("input",{type:"color",id:"colorin",value:d.color,title:"Main colour",on:{input:e=>{d.color=e.target.value}}});
+ const add=el("button",{className:"pri",textContent:"Add to my wardrobe",disabled:!d.photo||busy,on:{click:async()=>{if(!d.name.trim()){name.focus();return}busy=true;render();
+  try{await api("/wardrobe/item",Object.assign({name:d.name,cat:d.cat,color:d.color,photo:d.photo,cut:d.cut},d.meta||{}));flash="Added “"+d.name.trim()+"”. It's on the clock now.";draft=null}catch(e){if(e.message!=="code")d.stat="Couldn’t reach Ori. Try again."}
+  busy=false;await refresh()}}});
+ return el("div",{className:"card"},el("div",{className:"row"},d.photo?el("div",{className:"prev chk",id:"cutprev",style:"aspect-ratio:3/4;background-image:url("+d.photo+");background-position:center;background-size:contain;background-repeat:no-repeat"}):el("div",{className:"meta",textContent:"…"})),
+  d.src?cutCtl():"",el("p",{className:"meta",textContent:d.stat}),el("div",{className:"row m"},name,cat,col),el("div",{className:"row m"},add,el("button",{textContent:"Cancel",on:{click:()=>{draft=null;render()}}})))}
+function batchCard(){const b=batch,okN=b.rows.filter(r=>r.ok).length;
+ return el("div",{className:"card"},el("h2",{style:"margin-top:0",textContent:b.done?"Added "+okN+" of "+b.rows.length:"Adding "+b.rows.length+" photos…"}),
+  el("div",{className:"lst"},b.rows.map(r=>el("div",{className:"li"},el("div",{className:"th chk",style:r.photo?"background-image:url("+r.photo+")":""}),el("div",{},el("div",{textContent:r.name}),el("div",{className:"meta "+(r.ok?"ok":r.ok===false?"err":""),textContent:r.st}))))),
+  b.done?el("div",{className:"row m"},el("button",{className:"pri",textContent:"Done",on:{click:()=>{batch=null;render()}}})):"")}
+function closet(){const v=[];Object.keys(LABEL).forEach(c=>{const its=CL.filter(i=>i.cat===c);if(!its.length)return;
+ v.push(el("h2",{textContent:LABEL[c]+" ("+its.length+")"}),el("div",{className:"grid"},its.map(i=>{let sure=false,tm=0;
+  const x=el("button",{className:"x",type:"button",textContent:"×",title:"Remove",on:{click:async()=>{if(!sure){sure=true;x.className="x sure";x.textContent="Remove?";tm=setTimeout(()=>{sure=false;x.className="x";x.textContent="×"},3000);return}
+   clearTimeout(tm);try{await api("/wardrobe/delete",{id:i.id});await refresh()}catch(e){}}}});
+  return el("div",{className:"it"},el("div",{className:"th chk",style:i.photo?"background-image:url("+i.photo+")":"background:"+(i.color||"#ccc")},i.photo?"":ICON[c]),el("div",{className:"nm",textContent:i.name}),x)})))});return v}
+function render(){const app=document.getElementById("app");app.textContent="";
+ app.append(el("h1",{textContent:"Your wardrobe"}),el("p",{className:"sub",textContent:"Pieces you add here show up on Ori's Wardrobe page straight away."}));
+ if(needCode){const inp=el("input",{type:"text",className:"code",inputMode:"numeric",maxLength:4,placeholder:"0000",autocomplete:"off",value:CODE,
+   on:{input:e=>{CODE=e.target.value.replace(/\D/g,"");if(CODE.length===4)refresh()}}});
+  app.append(el("div",{className:"card"},el("div",{className:"meta",textContent:"CODE ON THE CLOCK"}),inp,el("div",{className:"meta",style:"margin-top:8px",textContent:"Open Wardrobe on Ori and tap Add clothes (or long-press the clock › Background) to see it."})));return}
+ app.append(el("div",{className:"row",style:"margin-bottom:14px"},el("span",{className:"pill"+(online?" on":"")},el("span",{className:"dot"}),online===null?"Connecting…":online?"Connected · "+CL.length+" pieces":"Can’t reach Ori"),
+  INFO.ai?el("span",{className:"pill on"},el("span",{className:"dot"}),"AI scan on"):el("span",{className:"pill"},el("span",{className:"dot"}),"AI scan off")));
+ if(flash)app.append(el("p",{className:"ok",textContent:flash}));
+ if(!draft&&!batch){app.append(el("div",{className:"card"},el("p",{className:"meta",style:"margin:0 0 12px",textContent:"Lay each piece flat, from above, in good light, on a surface that contrasts with it (dark for white clothes). The background is cut out for you."}),
+  el("div",{className:"row"},el("button",{className:"pri",disabled:busy,textContent:"Take photo",on:{click:()=>cam.click()}}),el("button",{disabled:busy,textContent:"Choose photo(s)",on:{click:()=>many.click()}})),
+  INFO.ai?"":el("div",{className:"row m"},el("span",{className:"meta",textContent:"With several photos at once, file them as:"}),el("select",{on:{change:e=>{batchCat=e.target.value}}},Object.keys(LABEL).map(c=>el("option",{value:c,textContent:LABEL[c],selected:c===batchCat}))))))}
+ if(draft)app.append(draftCard());if(batch)app.append(batchCard());
+ if(online===false)app.append(el("div",{className:"card"},el("p",{style:"margin:0",textContent:"Make sure your phone is on the same Wi-Fi as Ori, then try again."}),el("button",{className:"pri",style:"margin-top:10px",textContent:"Try again",on:{click:refresh}})));
+ closet().forEach(n=>app.append(n))}
+render();if(CODE)refresh();setInterval(()=>{if(CODE&&!draft&&!busy)refresh()},15000);
+</script></body></html>

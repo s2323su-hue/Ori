@@ -31,7 +31,7 @@ from .services.volume import VolumeService
 from .services.weather import WeatherService
 
 HERE = Path(__file__).resolve().parent
-PAGES = ["clock", "music", "lyrics", "rooms", "buses", "watch", "calendar", "tasks", "alarms", "focus"]
+PAGES = ["clock", "music", "lyrics", "rooms", "buses", "watch", "calendar", "tasks", "alarms", "focus", "wardrobe"]
 
 
 def _init_web_engine(log):
@@ -126,7 +126,22 @@ def main():
     buses.changed.connect(lambda data: bridge.set("buses", data))
     from .services.photos import Photos
     photos = Photos(cfg["share"], bridge)
-    share = ShareServer(cfg["share"], bridge, photos)   # noqa: F841 (keeps the server alive)
+    # ---------- wardrobe: the AI goes through the voice service (one AI path for Ori) ----------
+    from .services.wardrobe import Wardrobe
+    ai_link = IPCClient(config.RUNTIME_DIR / "ori-voice.sock", timeout=45)
+
+    def wardrobe_ai(messages, vision=False):
+        r = ai_link.command("ai", messages=messages, vision=vision)
+        return r.get("text") if r.get("ok") else None
+
+    def weather_text():
+        w = bridge._weather or {}
+        if w.get("temp") is None:
+            return ""
+        return (f"{w.get('label', '')}, {w['temp']}°C (high {w.get('high', w['temp'])}°C), "
+                f"{w.get('rain', 0)}% chance of rain").strip(", ")
+    wardrobe = Wardrobe(bridge, ai=wardrobe_ai, weather=weather_text)
+    share = ShareServer(cfg["share"], bridge, photos, wardrobe)   # noqa: F841 (keeps the server alive)
     photo_timer = QTimer()
     photo_timer.setInterval(max(1, int(cfg["display"].get("photo_minutes", 10))) * 60000)
     photo_timer.timeout.connect(photos.rotate)
@@ -504,6 +519,24 @@ def main():
             bridge.set("style", "glass")
         return photos.pick(name)
     r("ui.photo", photo)
+
+    # wardrobe: touch, knobs and voice all come through these
+    r("wardrobe.shuffle", wardrobe.shuffle)
+    r("wardrobe.cycle", lambda cat, dir=1: wardrobe.cycle(cat, int(dir)))
+    r("wardrobe.lock", lambda cat: wardrobe.lock(cat))
+    r("wardrobe.put", lambda id: wardrobe.put(id))
+    r("wardrobe.style", lambda vibe="": wardrobe.style(vibe))
+    r("wardrobe.apply", lambda ids=None, reason="": {"ok": True, "applied": wardrobe.apply(ids or [], reason),
+                                                     "say": f"How about {wardrobe.describe()}?"})
+    r("wardrobe.closet", wardrobe.closet_for_ai)
+    r("wardrobe.save", wardrobe.save_look)
+    r("wardrobe.wear", lambda index: wardrobe.wear(index))
+    r("wardrobe.unsave", lambda index: wardrobe.unsave(index))
+    r("wardrobe.delete", lambda id: wardrobe.delete(id))
+    r("wardrobe.starter", lambda: wardrobe.add_starter())
+    r("wardrobe.today", lambda: f"Today's look: {wardrobe.describe()}.")
+    r("wardrobe.help", lambda: f"On your phone, open {photos.address.replace('/photos', '/wardrobe')} "
+                               f"and type the code {photos.code}.")
     r("ui.photo_help", lambda: f"On your phone, open {photos.address} and type the code {photos.code}. "
                                "It's also under Background when you long-press the clock.")
 

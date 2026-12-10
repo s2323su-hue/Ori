@@ -14,6 +14,16 @@ shown on the clock: long-press the clock › Background):
   POST /photos/upload          one picture as the body, X-Filename header
   POST /photos/delete/<name>
 
+And the wardrobe (same code), for adding clothes from a phone:
+
+  GET  /wardrobe               the page (cutout happens in the phone's browser)
+  GET  /wardrobe/info          {"ai": bool}
+  GET  /wardrobe/list          your pieces
+  GET  /wardrobe/file/<name>   a piece's photo (?code=)
+  POST /wardrobe/item          {name, cat, color, photo (data URL), cut, f, season, tags}
+  POST /wardrobe/delete        {id}
+  POST /wardrobe/scan          {image: base64 JPEG} -> the AI's name and category
+
 Turn it all off with [share] enabled = false in ori.toml.
 """
 import datetime as dt
@@ -47,8 +57,8 @@ def focus_state(bridge):
 
 
 class ShareServer:
-    def __init__(self, cfg, bridge, photos=None):
-        self.cfg, self.bridge, self.photos = cfg, bridge, photos
+    def __init__(self, cfg, bridge, photos=None, wardrobe=None):
+        self.cfg, self.bridge, self.photos, self.wardrobe = cfg, bridge, photos, wardrobe
         if not cfg.get("enabled", True):
             return
         port = int(cfg.get("port", 8790))
@@ -83,6 +93,40 @@ class ShareServer:
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
+                elif path == "/wardrobe" and share.wardrobe is not None:
+                    from pathlib import Path
+                    body = (Path(__file__).resolve().parent.parent / "web" / "wardrobe.html").read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif path == "/wardrobe/info" and share.wardrobe is not None:
+                    if not self._code_ok():
+                        return self._json(403, {"error": "That code isn't right."})
+                    self._json(200, {"ai": share.wardrobe.ai is not None, "count": len(share.wardrobe.items)})
+                elif path == "/wardrobe/list" and share.wardrobe is not None:
+                    if not self._code_ok():
+                        return self._json(403, {"error": "That code isn't right."})
+                    code = urllib.parse.quote(share.photos.code)
+                    self._json(200, {"items": [
+                        {"id": i["id"], "name": i["name"], "cat": i["cat"], "color": i.get("color"), "cut": bool(i.get("cut")),
+                         "photo": f"/wardrobe/file/{urllib.parse.quote(i['photo'])}?code={code}" if i.get("photo") else ""}
+                        for i in share.wardrobe.items]})
+                elif path.startswith("/wardrobe/file/") and share.wardrobe is not None:
+                    if not self._code_ok():
+                        return self._json(403, {"error": "That code isn't right."})
+                    f = share.wardrobe.photo_path(path.rsplit("/", 1)[-1])
+                    if not f:
+                        return self._json(404, {"error": "not found"})
+                    data = f.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", {"png": "image/png", "webp": "image/webp", "svg": "image/svg+xml"}
+                                     .get(f.suffix[1:].lower(), "image/jpeg"))
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Cache-Control", "max-age=86400")
+                    self.end_headers()
+                    self.wfile.write(data)
                 elif path == "/photos/list":
                     if not self._code_ok():
                         return self._json(403, {"error": "That code isn't right."})
@@ -133,11 +177,33 @@ class ShareServer:
                     return self._json(200, {"say": share.bridge.call_in_ui(pick)})
                 return self._json(404, {"error": "not found"})
 
+            def _wardrobe_post(self, action, length):
+                if length > 8 * 1024 * 1024:
+                    return self._json(413, {"error": "That's too big."})
+                body = self.rfile.read(length) if length else b""
+                if not self._code_ok():
+                    return self._json(403, {"error": "That code isn't right."})
+                try:
+                    data = json.loads(body or b"{}")
+                except ValueError:
+                    return self._json(400, {"error": "bad request"})
+                w = share.wardrobe
+                if action == "item":
+                    ok, msg = w.add_item(data)
+                    return self._json(200 if ok else 400, {"ok": True, "id": msg} if ok else {"error": msg})
+                if action == "delete":
+                    return self._json(200, {"ok": True, "say": w.delete(str(data.get("id") or ""))})
+                if action == "scan":
+                    return self._json(200, w.scan(str(data.get("image") or "")))
+                return self._json(404, {"error": "not found"})
+
             def do_POST(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 parts = [urllib.parse.unquote(p) for p in self.path.split("?")[0].strip("/").split("/")]
                 if parts and parts[0] == "photos" and len(parts) >= 2:
                     return self._photos_post(parts, length)
+                if len(parts) == 2 and parts[0] == "wardrobe" and share.wardrobe is not None:
+                    return self._wardrobe_post(parts[1], length)
                 if length:
                     self.rfile.read(min(length, 4096))
                 if len(parts) == 2 and parts[0] == "focus" and parts[1] in ACTIONS:

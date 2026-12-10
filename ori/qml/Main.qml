@@ -12,7 +12,7 @@ Window {
     color: Theme.bg
     Behavior on color { ColorAnimation { duration: 600 } }
 
-    readonly property var pageOrder: ["clock", "music", "lyrics", "rooms", "buses", "watch", "calendar", "tasks", "alarms", "focus"]
+    readonly property var pageOrder: ["clock", "music", "lyrics", "rooms", "buses", "watch", "calendar", "tasks", "alarms", "focus", "wardrobe"]
     property bool dockVisible: true
 
     function stepPage(dir) {
@@ -24,7 +24,8 @@ Window {
     function poke() { dockVisible = true; dockTimer.restart() }
     function pageItem(name) {
         return ({ clock: clockPage, music: musicPage, lyrics: lyricsPage, rooms: roomsPage, buses: busesPage, watch: watchPage,
-                  calendar: calendarPage, tasks: tasksPage, alarms: alarmsPage, focus: focusPage })[name]
+                  calendar: calendarPage, tasks: tasksPage, alarms: alarmsPage, focus: focusPage,
+                  wardrobe: wardrobeLoader.item })[name]
     }
 
     // Dock hides itself on the full-screen pages (clock, lyrics) after a while.
@@ -86,6 +87,10 @@ Window {
         PageSlot { name: "tasks"; TasksPage { id: tasksPage; anchors.fill: parent } }
         PageSlot { name: "alarms"; AlarmsPage { id: alarmsPage; anchors.fill: parent } }
         PageSlot { name: "focus"; FocusPage { id: focusPage; anchors.fill: parent } }
+        // Loaded separately, so a problem in the Wardrobe page can never stop Ori starting.
+        PageSlot { name: "wardrobe"
+            Loader { id: wardrobeLoader; anchors.fill: parent; source: "WardrobePage.qml"
+                     onStatusChanged: if (status === Loader.Error) console.warn("wardrobe page failed to load") } }
 
         // Horizontal swipe anywhere changes page; taps still reach buttons.
         DragHandler {

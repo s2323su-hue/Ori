@@ -54,6 +54,8 @@ class Bridge(QObject):
     photoPick = _prop(str, "_photoPick", photoPickChanged)      # "" = shuffle (remembered)
     photoCodeChanged = Signal()
     photoCode = _prop(str, "_photoCode", photoCodeChanged)      # for the phone upload page
+    wardrobeChanged = Signal()
+    wardrobe = _prop("QVariantMap", "_wardrobe", wardrobeChanged)     # services/wardrobe.py view()
     photoAddressChanged = Signal()
     photoAddress = _prop(str, "_photoAddress", photoAddressChanged)
 
@@ -176,6 +178,7 @@ class Bridge(QObject):
         self._photoPick = ""
         self._photoCode = ""
         self._photoAddress = ""
+        self._wardrobe = {}
         self._dark = False
         self._nowPlaying = {}
         self._spotifyStatus = ""

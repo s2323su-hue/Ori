@@ -22,7 +22,8 @@ Item {
         calendar: { label: "Calendar", color: "#ffffff", glyph: "cal" },
         tasks:    { label: "Tasks",    color: "#2fa565", glyph: "check" },
         alarms:   { label: "Alarms",   color: "#ff8a1f", glyph: "alarm" },
-        focus:    { label: "Focus",    color: "#3c9d5d", glyph: "tree" }
+        focus:    { label: "Focus",    color: "#3c9d5d", glyph: "tree" },
+        wardrobe: { label: "Wardrobe", color: "#c4553a", glyph: "hanger" }
     })
 
     // dim the page behind
@@ -34,7 +35,7 @@ Item {
 
     Item {
         id: sheet
-        width: 1040; height: 560
+        width: 1210; height: 560
         anchors.centerIn: parent
         scale: grid.open ? 1 : 0.94
         Behavior on scale { NumberAnimation { duration: 320; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
@@ -47,7 +48,7 @@ Item {
         }
         Grid {
             x: 48; y: 112
-            columns: 5; columnSpacing: 30; rowSpacing: 26
+            columns: 6; columnSpacing: 26; rowSpacing: 26
             Repeater {
                 model: grid.pages
                 delegate: Item {
@@ -99,6 +100,8 @@ Item {
                                               g.moveTo(4, 5); g.lineTo(7, 2.5); g.moveTo(20, 5); g.lineTo(17, 2.5); g.stroke(); break
                                 case "tree": g.moveTo(12, 21); g.lineTo(12, 13); g.stroke()
                                              g.beginPath(); g.arc(12, 9.5, 6, 0, Math.PI * 2); g.fill(); break
+                                case "hanger": g.moveTo(10, 6.5); g.bezierCurveTo(10, 4, 14, 4, 14, 6.5); g.bezierCurveTo(14, 8, 12, 8.5, 12, 10)
+                                               g.lineTo(3, 17); g.lineTo(21, 17); g.lineTo(12, 10); g.stroke(); break
                                 }
                             }
                         }

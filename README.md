@@ -51,7 +51,7 @@ If you reset your Google or Spotify secrets, sign in again with `ori-google-sign
 
 ## Pages
 
-Besides swiping, the round **apps** button at the left of the dock (or "show apps") opens an **app view**: every page as a colourful icon; tap one to go there, tap outside or press knob 1 to close. There are ten pages: **Clock · Music · Lyrics · Rooms · Buses · Watch · Calendar · Tasks · Alarms · Focus**. Tap the dock or swipe left and right to move between them.
+Besides swiping, the round **apps** button at the left of the dock (or "show apps") opens an **app view**: every page as a colourful icon; tap one to go there, tap outside or press knob 1 to close. There are eleven pages: **Clock · Music · Lyrics · Rooms · Buses · Watch · Calendar · Tasks · Alarms · Focus · Wardrobe**. Tap the dock or swipe left and right to move between them.
 
 - **Clock** shows StandBy-style digits. Swipe up or down to change the colour palette, and long-press to switch between light and dark. The digits gently float and pop when they change; the two dots take the digits' colours, float out of step and hop with a little bounce every second. Under the clock sit three widgets: a **music player** (art, song, progress and working previous / play-pause / next buttons), **Up next** (a running Focus round, else your next event, else your next alarm) and your **next bus** (or the weather if buses aren't set up). Tap a widget to open its page; in night mode they dim right down.
 
@@ -111,6 +111,14 @@ Besides swiping, the round **apps** button at the left of the dock (or "show app
 
   **Wake up to music**: in the alarm editor, **Wake with** picks the chime, your liked songs, Gentle or Upbeat morning music; by voice, "wake me up at 7 with music", "…to my morning playlist" or "…playing Laufey". The music starts quietly on the clock and fades up over 90 s to your usual volume. Snooze pauses it; stopping the alarm leaves it playing. If Spotify can't start within 25 s, the chime rings instead. Under `[audio]`: `wake_start_volume` (12), `wake_fade_seconds` (90), `wake_music_timeout` (25).
 - **Focus** is a Pomodoro timer drawn as a growing tree: a seed sprouts when a focus round starts and grows branches, leaves and finally blossoms by the end of the 25 minutes; each finished round adds a little tree to **today's forest**. After a full set of four rounds (and any time from the **Garden** button, or "show my garden"), Ori shows **today's garden**: every tree you grew today planted across rolling hills, with grass, flowers, butterflies and your total focus time. Today's trees are kept if Ori restarts. 5-minute breaks, a 15-minute break after every fourth round. Tap the tree or press knob 2 to start or pause; turn knob 2 to change the minutes while stopped. Ori chimes at the end of each round; breaks start by themselves, focus waits for you. Voice: "start a pomodoro", "take a break", "stop the pomodoro"
+
+- **Wardrobe** is your closet and an outfit board. On the left, today's outfit lies as a flat-lay (accessory or hat, top, bottoms, shoes); tap ‹ › or swipe a piece to swap it for another from your closet. On the right:
+  - **Outfit**: why the look works, **Shuffle** (a new outfit, scored so colours, formality and season go together, as in the web prototype), **Save outfit**, and **Lock** a piece so shuffling keeps it. **Ask the stylist** with a vibe (Today's weather, Smart casual, Date night, School, Going out, Comfy at home, Rainy day, Gym): Ori's AI (ChatGPT, or the Hailo HAT) picks pieces from your closet, knowing today's weather, and says why.
+  - **Closet**: every piece, filtered by type; tap one to wear it, × twice to remove it.
+  - **Saved**: your saved looks, with Wear and Delete.
+  - **Add clothes**: on your phone (same Wi-Fi) open `aiclock.local:8790/wardrobe` and type the same 4-digit code as for photos. Take a photo of each piece laid flat on a contrasting surface (or choose several at once): the background is cut out on your phone (with a Cutout slider and Original if it isn't right), and ChatGPT names it and files it as top, bottoms, shoes or accessory. It appears on the clock straight away. The phone page also lists and removes pieces.
+
+  It starts with 21 starter pieces (drawn, so the board isn't empty) until you add your own; "Add starter pieces" brings them back. Everything is kept on the Pi in `~/.local/share/ori/wardrobe/`. Knob 2: turn swaps the top, press shuffles. Voice: "what should I wear", "what should I wear to a wedding", "dress me for a date", "shuffle my outfit", "save this outfit", "show my wardrobe", "how do I add clothes".
 
 **Art Matrix (Ori Garden).** Ori shares the Focus timer and today's garden on your Wi-Fi at `http://<pi-address>:8790/focus`, so the Pimoroni Art Matrix's **Ori Garden** plugin can show your trees, grow this round's tree (same seed) and start, pause or stop a round from its buttons. Only the Focus timer and garden are shared, and only toggle, start, pause and stop are accepted. Set `enabled = false` or another `port` under `[share]`.
 
@@ -183,6 +191,7 @@ Some example phrases:
 - "good morning" · "brief me" · "tell me when to leave"
 - "wake me up at 6:30 on weekdays" · "wake me up at 7 with music" · "set a timer for 10 minutes" · "stop the alarm"
 - "customise the clock" · "analogue clock" · "show the seconds"
+- "what should I wear" · "dress me for a date" · "shuffle my outfit"
 - "what's the weather" · "what's on my calendar"
 - "add buy milk to my list" · "I finished my essay" · "what do I need to do today"
 - "open YouTube" · "put on Netflix" · "close the app"
