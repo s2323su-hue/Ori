@@ -525,6 +525,7 @@ def main():
     r("wardrobe.cycle", lambda cat, dir=1: wardrobe.cycle(cat, int(dir)))
     r("wardrobe.lock", lambda cat: wardrobe.lock(cat))
     r("wardrobe.put", lambda id: wardrobe.put(id))
+    r("wardrobe.resize", lambda id, scale=None, by=None: wardrobe.resize(id, scale, by))
     r("wardrobe.style", lambda vibe="": wardrobe.style(vibe))
     r("wardrobe.apply", lambda ids=None, reason="": {"ok": True, "applied": wardrobe.apply(ids or [], reason),
                                                      "say": f"How about {wardrobe.describe()}?"})

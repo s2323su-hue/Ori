@@ -68,6 +68,21 @@ def score_outfit(items):
     return s
 
 
+def default_scale(name, cat):
+    """How big a piece is next to a typical one of its type (1 = jeans, a tee, sneakers)."""
+    n = (name or "").lower()
+    rules = {"bottom": [(r"\bmini\b", .6), (r"short", .62), (r"\bskort|\bmini skirt", .6), (r"skirt", .78),
+                        (r"crop|capri|culotte|3/4", .82), (r"maxi|wide[- ]leg|flare", 1.05)],
+             "top": [(r"crop", .78), (r"\btank|cami|vest\b", .85), (r"coat|parka|trench|overcoat|longline|dress", 1.18),
+                     (r"jacket|hoodie|sweater|jumper|cardigan|blazer", 1.05)],
+             "shoes": [(r"sandal|slide|flip|slipper", .85), (r"knee|thigh", 1.2), (r"boot", 1.05)],
+             "acc": [(r"chain|necklace|bracelet|ring|watch|earring", .75), (r"backpack|tote", 1.1)]}
+    for pat, sc in rules.get(cat, []):
+        if re.search(pat, n):
+            return sc
+    return 1.0
+
+
 def is_hat(item):
     return bool(item) and item.get("cat") == "acc" and re.search(r"\b(cap|hat|beanie|beret|bucket)\b", item.get("name", ""), re.I)
 
@@ -188,7 +203,9 @@ def slug(name):
 # ---------- the AI stylist and photo scan ----------
 SCAN_PROMPT = ('Look at this photo of one clothing item. Reply with ONLY JSON like {"name":"short descriptive name, max 5 words, '
                'e.g. navy oversized hoodie","category":"top|bottom|shoes|acc","formality":3,"season":"warm|cool|all",'
-               '"tags":["up to 4 style words"]}. formality: 1 loungewear, 2 casual, 3 smart casual, 4 business, 5 formal.')
+               '"tags":["up to 4 style words"],"size":1.0}. formality: 1 loungewear, 2 casual, 3 smart casual, 4 business, 5 formal. '
+               'size: how big it is next to a typical piece of its category (full-length jeans, a regular tee, sneakers): '
+               'e.g. shorts 0.6, mini skirt 0.6, cropped top 0.8, long coat 1.2.')
 
 
 def first_json(text):
@@ -235,6 +252,13 @@ CHECK_PROMPT = (
     '"notes": "one or two short sentences: what works, and what doesn\'t", '
     '"swap": {{"id": "a closet id that would improve it, or empty if it already works", "why": "short reason"}}}}.'
 )
+
+
+def _clamp_scale(v, default=1.0):
+    try:
+        return round(max(0.4, min(1.6, float(v))), 2)
+    except (TypeError, ValueError):
+        return default
 
 
 class Wardrobe:
@@ -286,6 +310,8 @@ class Wardrobe:
             return {"id": i["id"], "name": i["name"], "cat": i["cat"], "color": i.get("color", "#888888"),
                     "url": p.as_uri() if p and p.exists() else "", "cut": bool(i.get("cut")),
                     "sideUrl": sp.as_uri() if sp and sp.exists() else "", "sideCut": bool(i.get("side_cut")),
+                    # the starter drawings already have their proportions drawn in
+                    "scale": float(i.get("scale") or (1.0 if i.get("src") == "starter" else default_scale(i["name"], i["cat"]))),
                     "hat": bool(is_hat(i))}
         items = [item(i) for i in self.items]
         saved = []
@@ -400,6 +426,21 @@ class Wardrobe:
         with self._lock:
             self.outfit[it["cat"]] = it["id"]
             self.why = self.note(self.outfit)
+            self._save()
+        self.emit()
+        return ""
+
+    def resize(self, id_, scale=None, by=None):
+        """A piece's size on the board: set it, change it by a factor, or (no values) back to its default."""
+        it = self.by_id(id_)
+        if not it:
+            return ""
+        with self._lock:
+            cur = float(it.get("scale") or (1.0 if it.get("src") == "starter" else default_scale(it["name"], it["cat"])))
+            if scale is None and by is None:
+                it.pop("scale", None)
+            else:
+                it["scale"] = _clamp_scale(scale if scale is not None else cur * float(by), cur)
             self._save()
         self.emit()
         return ""
@@ -583,7 +624,8 @@ class Wardrobe:
                 "category": j.get("category") if j.get("category") in CATS else None,
                 "formality": max(1, min(5, int(round(float(j.get("formality") or 3))))),
                 "season": j.get("season") if j.get("season") in ("warm", "cool", "all") else "all",
-                "tags": [str(t)[:20] for t in (j.get("tags") or [])[:4]]}
+                "tags": [str(t)[:20] for t in (j.get("tags") or [])[:4]],
+                "size": _clamp_scale(j.get("size"), default_scale(str(j.get("name") or ""), j.get("category")))}
 
     # ---------- saved looks ----------
     def save_look(self):
@@ -685,6 +727,7 @@ class Wardrobe:
         except (TypeError, ValueError):
             f = 3
         item = {"id": id_, "name": name, "cat": cat, "color": color, "photo": photo, "cut": bool(body.get("cut") and photo),
+                "scale": _clamp_scale(body.get("scale"), default_scale(name, cat)),
                 "side": side, "side_cut": bool(body.get("side_cut") and side),
                 "f": f, "season": body.get("season") if body.get("season") in ("warm", "cool", "all") else "all",
                 "tags": [str(t)[:20] for t in (body.get("tags") or [])[:4]], "src": "phone"}

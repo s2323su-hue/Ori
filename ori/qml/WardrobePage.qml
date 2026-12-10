@@ -28,6 +28,7 @@ Item {
     readonly property var looks: wd.looks || []
     property string filter: ""             // closet filter: "" or a category
     property int lastDir: 1                // which way the last swap slid
+    property string sizing: ""             // the slot whose size bar is showing (tap a piece)
     readonly property var catLabel: ({ top: "Top", bottom: "Bottoms", shoes: "Shoes", acc: "Accessory" })
     readonly property var closetList: {
         var out = []
@@ -123,6 +124,19 @@ Item {
                         NumberAnimation { target: slot; property: "opacity"; from: 0; to: 1; duration: 300 }
                     }
 
+                    // The piece at its own size: tops and bottoms hang from the top of their spot
+                    // (collar, waistband), shoes and accessories shrink to the middle.
+                    Item {
+                        id: art
+                        anchors.fill: parent
+                        readonly property real s: slot.piece ? (slot.piece.scale || 1) : 1
+                        transform: Scale {
+                            origin.x: art.width / 2
+                            origin.y: slot.cat === "top" || slot.cat === "bottom" ? 0 : art.height / 2
+                            xScale: art.s; yScale: art.s
+                            Behavior on xScale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            Behavior on yScale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                        }
                     // a cut-out photo (or a starter drawing): lies on the board with a soft shadow
                     Image {
                         id: cutImg
@@ -178,6 +192,14 @@ Item {
                             color: "#222222"
                         }
                     }
+                    }   // art
+                    // the size bar is showing for this piece
+                    Rectangle {
+                        anchors.fill: parent; anchors.margins: -6
+                        radius: 18; color: "transparent"
+                        border.width: 2; border.color: page.accent
+                        visible: page.sizing === slot.cat && slot.piece !== null
+                    }
                     // empty: "+ Top"
                     Rectangle {
                         visible: slot.piece === null
@@ -196,13 +218,14 @@ Item {
                     // swipe a piece to swap it
                     MouseArea {
                         anchors.fill: parent
-                        enabled: slot.canCycle
+                        enabled: slot.piece !== null || slot.canCycle
                         preventStealing: true
                         property real sx: 0
                         onPressed: (mouse) => { sx = mouse.x }
                         onReleased: (mouse) => {
                             var d = mouse.x - sx
                             if (Math.abs(d) > 36) page.cycle(slot.cat, d < 0 ? 1 : -1)
+                            else if (Math.abs(d) < 10 && slot.piece) { page.sizing = slot.cat; sizeTimer.restart() }
                         }
                     }
                     // ‹ › buttons
@@ -237,6 +260,39 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // Size bar: tap a piece on the board, then make it smaller or bigger (remembered per piece).
+    Timer { id: sizeTimer; interval: 7000; onTriggered: page.sizing = "" }
+    Item {
+        id: sizeBar
+        readonly property var piece: page.sizing ? (page.byId[page.outfit[page.sizing] || ""] || null) : null
+        visible: opacity > 0.01
+        opacity: piece !== null ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        z: 20
+        x: boardBox.x + (boardBox.width - width) / 2; y: boardBox.y + boardBox.height - height - 14
+        width: sizeRow.width + 24; height: 64
+        Glass { anchors.fill: parent; radius: 32; fill: Theme.dark ? "#2a2a30" : "#ffffff" }
+        MouseArea { anchors.fill: parent; onPressed: sizeTimer.restart() }
+        Row {
+            id: sizeRow
+            x: 12; anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            Pill { text: "− Smaller"; height: 48; fontSize: 16
+                   onClicked: { sizeTimer.restart(); if (sizeBar.piece) ori.run("wardrobe.resize", { id: sizeBar.piece.id, by: 1 / 1.1 }) } }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 76; horizontalAlignment: Text.AlignHCenter
+                text: sizeBar.piece ? Math.round((sizeBar.piece.scale || 1) * 100) + "%" : ""
+                font.family: Theme.uiFont; font.pixelSize: 18; font.weight: Font.Bold; color: Theme.ink
+            }
+            Pill { text: "Bigger +"; height: 48; fontSize: 16
+                   onClicked: { sizeTimer.restart(); if (sizeBar.piece) ori.run("wardrobe.resize", { id: sizeBar.piece.id, by: 1.1 }) } }
+            Pill { text: "Reset"; height: 48; fontSize: 16
+                   onClicked: { sizeTimer.restart(); if (sizeBar.piece) ori.run("wardrobe.resize", { id: sizeBar.piece.id }) } }
+            Pill { text: "Done"; height: 48; fontSize: 16; on: true; onClicked: page.sizing = "" }
         }
     }
 

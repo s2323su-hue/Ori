@@ -141,7 +141,7 @@ let CODE="";try{CODE=localStorage.getItem("oriCode")||""}catch(e){}
 async function api(path,body){const r=await fetch(path,{method:body===undefined?"GET":"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Ori-Code":CODE},body:body===undefined?undefined:JSON.stringify(body)});
  const j=await r.json().catch(()=>({}));if(r.status===403){needCode=true;render();throw new Error("code")}if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
 async function scanPhoto(blob){if(!INFO.ai)return null;try{const j=await api("/wardrobe/scan",{image:await toB64(blob)});if(!j||!j.name&&!j.category)return null;
- return{name:String(j.name||"").slice(0,50),cat:ICON[j.category]?j.category:null,f:Math.round(clamp(j.formality,1,5)),season:["warm","cool","all"].includes(j.season)?j.season:"all",tags:Array.isArray(j.tags)?j.tags.slice(0,4).map(t=>String(t).slice(0,20)):[]}}catch(e){return null}}
+ return{name:String(j.name||"").slice(0,50),cat:ICON[j.category]?j.category:null,f:Math.round(clamp(j.formality,1,5)),season:["warm","cool","all"].includes(j.season)?j.season:"all",tags:Array.isArray(j.tags)?j.tags.slice(0,4).map(t=>String(t).slice(0,20)):[],size:j.size?clamp(j.size,.4,1.6):null}}catch(e){return null}}
 function el(t,a={},...k){const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(n==="on")for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(n==="style")e.style.cssText=v;else if(n in e)e[n]=v;else e.setAttribute(n,v)}k.flat().forEach(c=>e.append(c));return e}
 let INFO={ai:false},CL=[],online=null,needCode=!CODE,draft=null,batch=null,batchCat="top",flash="",busy=false;
 async function refresh(){try{INFO=await api("/wardrobe/info");const j=await api("/wardrobe/list");CL=j.items||[];online=true;needCode=false;try{localStorage.setItem("oriCode",CODE)}catch(e){}}catch(e){if(e.message!=="code")online=false}render()}
@@ -162,7 +162,7 @@ async function single(file){draft={stat:"Preparing photo…",name:"",cat:"top",c
  try{const p=await prepPhoto(file);Object.assign(draft,{photo:p.photo,cut:p.cut,src:p.src,mask:p.mask,color:p.color||draft.color});
   draft.stat=(p.cut?"Background removed. ":"Couldn’t find the edges, so the background is kept. Try the slider, or a contrasting surface. ")+(INFO.ai?"Asking Ori what it is…":"");render();
   const sc=await scanPhoto(p.jpeg);
-  if(sc){if(sc.name)draft.name=sc.name;if(sc.cat)draft.cat=sc.cat;draft.meta={f:sc.f,season:sc.season,tags:sc.tags};draft.stat="Scanned. Check the details, then tap Add."}
+  if(sc){if(sc.name)draft.name=sc.name;if(sc.cat)draft.cat=sc.cat;if(sc.size)draft.scale=sc.size;draft.meta={f:sc.f,season:sc.season,tags:sc.tags};draft.stat="Scanned. Check the details, then tap Add."}
   else draft.stat=(p.cut?"Background removed. ":"Couldn’t find the edges, so the background is kept. ")+"Fill in the name and type, then tap Add."}
  catch(e){draft.stat="Couldn’t read that photo. (iPhone: Settings › Camera › Formats › Most Compatible.)"}
  render()}
@@ -170,7 +170,7 @@ async function runBatch(files){draft=null;busy=true;batch={rows:files.map(f=>({n
  for(let i=0;i<files.length;i++){const row=batch.rows[i];
   try{row.st="Cutting out…";render();const p=await prepPhoto(files[i]);row.photo=p.photo;row.st="Scanning…";render();
    const sc=INFO.ai?await scanPhoto(p.jpeg):null;
-   const it=Object.assign({name:(sc&&sc.name)||row.name,cat:(sc&&sc.cat)||batchCat,color:p.color,photo:p.photo,cut:p.cut},sc?{f:sc.f,season:sc.season,tags:sc.tags}:{});
+   const it=Object.assign({name:(sc&&sc.name)||row.name,cat:(sc&&sc.cat)||batchCat,color:p.color,photo:p.photo,cut:p.cut},sc?{f:sc.f,season:sc.season,tags:sc.tags,scale:sc.size||undefined}:{});
    await api("/wardrobe/item",it);row.name=it.name;row.ok=true;row.st=(p.cut?"Added":"Added (background kept)")+(sc?"":" as "+LABEL[it.cat].toLowerCase())}
   catch(e){row.ok=false;row.st=e.message==="code"?"Enter the code, then add again":"Couldn’t add"}
   render()}
@@ -182,11 +182,16 @@ function cutCtl(){const st=el("span",{className:"meta",textContent:draft.cut?"Ba
   el("div",{className:"row m"},el("span",{className:"meta",textContent:"Keep more"}),sl,el("span",{className:"meta",textContent:"Cut more"})),
   el("div",{className:"row m"},el("button",{type:"button",className:"pri",textContent:"Touch up",on:{click:()=>touchUp(draft.src,draft.mask,r=>{draft.mask=r.mask;Object.assign(draft,fromMask(draft.src,r.mask));draft.stat="Touched up. Check the details, then tap Add.";render()})}}),
    el("button",{type:"button",textContent:"Original",on:{click:()=>apply(-1)}}),el("button",{type:"button",textContent:"Auto",on:{click:()=>{sl.value=40;apply(.4)}}}),st))}
+// How big the piece is on Ori's board, next to a typical piece of its type (jeans, a tee, sneakers).
+function sizeCtl(d){const v=Math.round((d.scale||1)*100),out=el("span",{className:"meta",style:"min-width:48px;text-align:right",textContent:v+"%"});
+ return el("div",{},el("div",{className:"row m"},el("span",{className:"meta",textContent:"Size on the board"}),
+   el("input",{type:"range",min:40,max:160,step:5,value:v,on:{input:e=>{d.scale=Number(e.target.value)/100;out.textContent=e.target.value+"%"}}}),out),
+  el("div",{className:"meta",textContent:"100% = a typical piece of its type. Shorts are about 60%, a cropped top 80%, a long coat 120%. You can also change it on the clock: tap the piece."}))}
 function draftCard(){const d=draft,name=el("input",{type:"text",placeholder:"Item name, e.g. denim jacket",value:d.name,on:{input:e=>{d.name=e.target.value}}}),
  cat=el("select",{on:{change:e=>{d.cat=e.target.value}}},Object.keys(LABEL).map(c=>el("option",{value:c,textContent:LABEL[c],selected:c===d.cat}))),
  col=el("input",{type:"color",id:"colorin",value:d.color,title:"Main colour",on:{input:e=>{d.color=e.target.value}}});
  const add=el("button",{className:"pri",textContent:"Add to my wardrobe",disabled:!d.photo||busy,on:{click:async()=>{if(!d.name.trim()){name.focus();return}busy=true;render();
-  try{await api("/wardrobe/item",Object.assign({name:d.name,cat:d.cat,color:d.color,photo:d.photo,cut:d.cut,side:d.side||"",side_cut:!!d.sideCut},d.meta||{}));flash="Added “"+d.name.trim()+"”. It's on the clock now.";draft=null}catch(e){if(e.message!=="code")d.stat="Couldn’t reach Ori. Try again."}
+  try{await api("/wardrobe/item",Object.assign({name:d.name,cat:d.cat,color:d.color,photo:d.photo,cut:d.cut,side:d.side||"",side_cut:!!d.sideCut,scale:d.scale||undefined},d.meta||{}));flash="Added “"+d.name.trim()+"”. It's on the clock now.";draft=null}catch(e){if(e.message!=="code")d.stat="Couldn’t reach Ori. Try again."}
   busy=false;await refresh()}}});
  return el("div",{className:"card"},el("div",{className:"row"},d.photo?el("div",{className:"prev chk",id:"cutprev",style:"aspect-ratio:3/4;background-image:url("+d.photo+");background-position:center;background-size:contain;background-repeat:no-repeat"}):el("div",{className:"meta",textContent:"…"})),
   d.src?cutCtl():"",
@@ -195,6 +200,7 @@ function draftCard(){const d=draft,name=el("input",{type:"text",placeholder:"Ite
    d.side?el("button",{type:"button",textContent:"Touch up",on:{click:()=>touchUp(d.sideSrc,d.sideMask,r=>{d.sideMask=r.mask;const f=fromMask(d.sideSrc,r.mask);d.side=f.photo;d.sideCut=f.cut;render()})}}):"",
    d.side?el("button",{type:"button",textContent:"Remove",on:{click:()=>{d.side=null;render()}}}):"",
    el("span",{className:"meta",textContent:d.side?(d.sideCut?"Side view, background removed":"Side view, background kept"):"Shown when you switch Ori's board to Side."})),
+  sizeCtl(d),
   el("p",{className:"meta",textContent:d.stat}),el("div",{className:"row m"},name,cat,col),el("div",{className:"row m"},add,el("button",{textContent:"Cancel",on:{click:()=>{draft=null;render()}}})))}
 function batchCard(){const b=batch,okN=b.rows.filter(r=>r.ok).length;
  return el("div",{className:"card"},el("h2",{style:"margin-top:0",textContent:b.done?"Added "+okN+" of "+b.rows.length:"Adding "+b.rows.length+" photos…"}),
