@@ -231,6 +231,8 @@ class Voice:
         # The display asks Jarvis to speak up: a bus nudge, or the briefing after a wake-up alarm.
         d.register("say", lambda text: threading.Thread(target=self._announce, args=(str(text),), daemon=True).start() or "")
         d.register("briefing", lambda: threading.Thread(target=self._auto_briefing, daemon=True).start() or "")
+        # The Music page's Jarvis DJ button: start the set and say the opening line.
+        d.register("dj", lambda mood="": threading.Thread(target=self._dj_touch, args=(str(mood),), daemon=True).start() or "")
         # The display app's AI requests (the wardrobe stylist, naming a photo of a piece of clothing):
         # one AI path for all of Ori. Only ChatGPT can look at pictures.
         d.register("ai", lambda messages, vision=False: {"ok": True, "say": "", "text": (
@@ -940,6 +942,11 @@ class Voice:
         self.dj_active = True
         self.dj_mood = mood
         return self._dj_line(res["first"], opening=True, mood=mood)
+
+    def _dj_touch(self, mood):
+        line = self.dj_start(mood)
+        if line:
+            self._announce(line)
 
     def _dj_talk(self, line):
         if self.busy:

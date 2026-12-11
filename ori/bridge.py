@@ -54,6 +54,8 @@ class Bridge(QObject):
     photoPick = _prop(str, "_photoPick", photoPickChanged)      # "" = shuffle (remembered)
     photoCodeChanged = Signal()
     photoCode = _prop(str, "_photoCode", photoCodeChanged)      # for the phone upload page
+    djOnChanged = Signal()
+    djOn = _prop(bool, "_djOn", djOnChanged)                        # Jarvis DJ mode is playing
     shareIpChanged = Signal()
     shareIp = _prop(str, "_shareIp", shareIpChanged)               # e.g. 192.168.1.23:8790
     wardrobeChanged = Signal()
@@ -182,6 +184,7 @@ class Bridge(QObject):
         self._photoAddress = ""
         self._wardrobe = {}
         self._shareIp = ""
+        self._djOn = False
         self._dark = False
         self._nowPlaying = {}
         self._spotifyStatus = ""

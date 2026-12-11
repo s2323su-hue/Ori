@@ -397,6 +397,17 @@ def main():
     r("music.shuffle", lambda on=True: spotify.set_shuffle(on) or ("Shuffle on." if on else "Shuffle off."))
     r("music.what", spotify.describe)
     r("music.dj_start", lambda mood="": spotify.dj_start(mood))
+    spotify.djChanged.connect(lambda on: bridge.call_in_ui(lambda: bridge.set("djOn", bool(on))))
+
+    def dj_button(mood=""):
+        """The Music page's Jarvis DJ button: on (Jarvis opens the set and talks between songs) / off."""
+        if spotify.dj.get("on"):
+            return spotify.dj_stop()
+        if voice.command("dj", mood=mood).get("ok"):
+            return ""
+        res = spotify.dj_start(mood)        # the voice service is down: the music still plays, just no talking
+        return res.get("say") or "DJ mode on."
+    r("music.dj", dj_button)
     r("music.dj_stop", spotify.dj_stop)
     r("music.dj_state", spotify.dj_state)
     # For the voice service: is Ori itself making sound (echo cancellation removes it)?

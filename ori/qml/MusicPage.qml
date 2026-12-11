@@ -166,6 +166,21 @@ Item {
             spacing: 14
             Pill { text: "Browse"; icon: "plus"; height: 54; fontSize: 19; on: true; onClicked: page.browsing = true }
             Pill { text: "Lyrics"; height: 54; fontSize: 19; onClicked: ori.go("lyrics") }
+            // Jarvis DJ: a set from your music, with Jarvis talking between songs. Tap again to stop.
+            Pill {
+                id: djPill
+                property bool starting: false
+                text: ori.djOn ? "DJ on · Stop" : (starting ? "Starting…" : "Jarvis DJ")
+                icon: "note"; iconSize: 20
+                height: 54; fontSize: 19
+                on: ori.djOn
+                onClicked: {
+                    if (!ori.djOn) { starting = true; djTimeout.restart() }
+                    ori.run("music.dj", {})
+                }
+                Timer { id: djTimeout; interval: 12000; onTriggered: djPill.starting = false }
+                Connections { target: ori; function onDjOnChanged() { djPill.starting = false } }
+            }
             Pill { text: np.device ? "On " + np.device : "Spotify"; height: 54; fontSize: 19; visible: page.hasTrack }
         }
     }

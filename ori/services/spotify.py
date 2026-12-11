@@ -32,6 +32,7 @@ EMPTY = {"active": False, "playing": False, "title": "", "artist": "", "album": 
 
 class SpotifyService(QObject):
     changed = Signal(dict)
+    djChanged = Signal(bool)       # Jarvis DJ mode on/off (for the Music page button)
     browsed = Signal(str, dict)   # view ("home", "search", "playlists", "liked", "detail"), data
     status = Signal(str)          # "", "offline", "needs_signin", "rate_limited"
 
@@ -94,7 +95,7 @@ class SpotifyService(QObject):
         Looks in your own playlists first, then searches Spotify. Returns what Ori says.
         """
         query, kind = (query or "").strip(), (kind or "").strip().lower()
-        self.dj["on"] = False            # you picked something: Jarvis stops DJing
+        self._dj_on(False)               # you picked something: Jarvis stops DJing
         sp = self._client_or_none()
         if sp is None:
             return "Spotify isn't signed in yet."
@@ -585,7 +586,7 @@ class SpotifyService(QObject):
             sp.start_playback(device_id=dev, **kw)
 
     def play_uri(self, uri, context_uri="", uris=None):
-        self.dj["on"] = False
+        self._dj_on(False)
         self._jobs.put(("play_uri", {"uri": uri, "context_uri": context_uri, "uris": uris or []}))
         self._wake.set()
         return ""
@@ -617,6 +618,7 @@ class SpotifyService(QObject):
             return {"ok": False, "say": "I couldn't find enough music for a DJ set."
                     + ("" if self.can_browse else " Ori needs the full Spotify sign-in for that.")}
         self.dj = {"on": True, "tracks": tracks, "mood": mood, "misses": 0, "extending": False}
+        self.djChanged.emit(True)
         self._jobs.put(("play_uri", {"uri": "", "context_uri": "", "uris": [t["uri"] for t in tracks]}))
         self._jobs.put(("shuffle_quiet", False))   # keep Jarvis's running order
         self._fast_until = time.monotonic() + 8
@@ -624,9 +626,14 @@ class SpotifyService(QObject):
         log.info("DJ set: %d songs%s", len(tracks), f" ({mood})" if mood else "")
         return {"say": "", "first": tracks[0], "next": tracks[1], "count": len(tracks)}
 
+    def _dj_on(self, on):
+        if self.dj.get("on") != on:
+            self.dj["on"] = on
+            self.djChanged.emit(on)
+
     def dj_stop(self):
         was = self.dj["on"]
-        self.dj["on"] = False
+        self._dj_on(False)
         return "DJ off. The music carries on." if was else "I'm not DJing right now."
 
     def dj_state(self):
@@ -639,7 +646,7 @@ class SpotifyService(QObject):
         if s.get("active") and cur and idx < 0:
             d["misses"] += 1
             if d["misses"] >= 4:               # something else is playing now: stop DJing quietly
-                d["on"] = False
+                self._dj_on(False)
                 log.info("DJ off: you're playing something else")
                 return {"on": False}
         else:
